@@ -4,6 +4,14 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 
 [Open Foldpark](https://contessotolab.org/foldpark/) · [Contessoto Lab](https://contessotolab.org/#software)
 
+[![First-person view of a pink α-helix loop in myoglobin, seen from the Foldpark cart](gallery/myoglobin-helix-loop.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&cam=cockpit&color=ss&closed=0&theme=aurora&atoms=0&supports=1&smooth=62&loop=165&speed=1&chains=0)
+
+| Green fluorescent protein (1EMA) | Chromosome 1 in A549 |
+| --- | --- |
+| [![Park view of the GFP track with its β-barrel](gallery/green-fluorescent-protein.webp)](https://contessotolab.org/foldpark/?pdb=1EMA&cam=orbit&color=ss&closed=0&theme=lab&atoms=0&supports=0&smooth=62&loop=145&speed=1&chains=0) | [![Chromosome 1 model colored by chromatin compartment](gallery/a549-chromosome-1.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&cam=orbit&closed=0&theme=night&smooth=90&color=ss&atoms=0&supports=0&speed=1&chains=0) |
+
+[Browse the full screenshot gallery, including an ENCODE chromosome ride](gallery/)
+
 ## Take a ride
 
 - [Try myoglobin (1MBN, chain A)](https://contessotolab.org/foldpark/?pdb=1MBN&chain=A&cam=cockpit&speed=0.5). Protein helices form loops. The track can be colored by secondary structure.
