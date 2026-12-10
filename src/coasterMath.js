@@ -73,10 +73,7 @@ function helixEnvelope(m, L, taperRes) {
 function buildProteinControlPointsWithHelixLoops(residues, rawPoints, smoothing, helixLoopScale) {
   const n = residues.length;
   // Base path for non-helical regions (β-sheets, turns/coils)
-  // Wide kernels shorten a densely folded chromosome and pinch its hairpins.
-  // Retain the bead spacing and put the extra smoothing into bend rounding.
-  const backboneSmoothing = residues[0].type === 'chromatin' ? Math.min(0.3, 0.45 * smoothing) : smoothing;
-  const basePoints = smoothBackbonePoints(rawPoints, backboneSmoothing);
+  const basePoints = smoothBackbonePoints(rawPoints, smoothing);
   // Deeply smoothed centerline (sigma ~ 2.4 residues) extracts the exact cylindrical axis of α-helices!
   const axisPoints = smoothBackbonePoints(rawPoints, 0.88);
 
@@ -248,13 +245,74 @@ function buildProteinControlPointsWithHelixLoops(residues, rawPoints, smoothing,
   return roundTrackCorners(controlPoints, ctrlMeta, smoothing);
 }
 
+// Keep guide points where the path departs from local linear interpolation
+// in genomic order. The tolerance is in bead spacings. Bounding each span
+// prevents distantly related loci that happen to coincide from being merged.
+function buildChromosomeControlPoints(rawPoints, smoothing) {
+  const n = rawPoints.length;
+  const backbone = smoothBackbonePoints(rawPoints, 0.30 * smoothing);
+  const knot = resFloat => ({resFloat, isLift: false, loopWeight: 0, inwardDir: null});
+  if (smoothing <= 0.001) {
+    return {controlPoints: backbone, ctrlMeta: backbone.map((_, i) => knot(i))};
+  }
+  const indices = [0];
+  const spacing = [];
+  const spacingStride = Math.max(1, Math.ceil((n - 1) / 2048));
+  for (let i = 1; i < n; i += spacingStride) {
+    const distance = rawPoints[i].distanceTo(rawPoints[i - 1]);
+    if (distance > 0) spacing.push(distance);
+  }
+  spacing.sort((a, b) => a - b);
+  const beadStep = spacing[Math.floor(spacing.length / 2)] || 1;
+  const tolerance = 1.15 * smoothing * beadStep;
+  const interpolated = new THREE.Vector3();
+
+  function keepSpan(start, end) {
+    let maxError = tolerance * tolerance;
+    let split = -1;
+    for (let i = start + 1; i < end; i++) {
+      const fraction = (i - start) / (end - start);
+      interpolated.lerpVectors(backbone[start], backbone[end], fraction);
+      const error = interpolated.distanceToSquared(backbone[i]);
+      if (error > maxError) {
+        maxError = error;
+        split = i;
+      }
+    }
+    if (split < 0) {
+      indices.push(end);
+      return;
+    }
+    keepSpan(start, split);
+    keepSpan(split, end);
+  }
+
+  if (n < 8) {
+    for (let i = 1; i < n; i++) indices.push(i);
+  } else {
+    const maxSpan = 28;
+    for (let i = 0; i < n - 1; i += maxSpan) keepSpan(i, Math.min(n - 1, i + maxSpan));
+  }
+  // When the end beads coincide, preserve an excursion even when the entire
+  // segment fits within the simplification tolerance.
+  if (indices.length === 2 && backbone[0].distanceToSquared(backbone[n - 1]) < 1e-12) {
+    let farthest = 1;
+    for (let i = 2; i < n - 1; i++) {
+      if (backbone[i].distanceToSquared(backbone[0]) > backbone[farthest].distanceToSquared(backbone[0])) farthest = i;
+    }
+    indices.splice(1, 0, farthest);
+  }
+  const points = indices.map(i => backbone[i]);
+  const meta = indices.map(knot);
+  return roundTrackCorners(points, meta, smoothing, 4.8 * beadStep, 1.28 * beadStep);
+}
+
 // The gradient of the angle between adjacent chords distributes a tight turn
 // over its three vertices. Anchor the endpoints, loop bodies and local fold.
-function widenTightBends(anchors, meta, smoothing, budget) {
+function widenTightBends(anchors, meta, radius, budget) {
   const points = anchors.map(point => point.clone());
   const gradients = Array.from({length: 3}, () => new THREE.Vector3());
   const aDir = new THREE.Vector3(), bDir = new THREE.Vector3(), offset = new THREE.Vector3();
-  const radius = 10 * smoothing;
   for (let pass = 0; pass < 10; pass++) {
     for (let j = 1; j < points.length - 1; j++) {
       const k = pass % 2 ? points.length - 1 - j : j;
@@ -294,10 +352,10 @@ function widenTightBends(anchors, meta, smoothing, budget) {
 // Trim each bend by at most half of either adjoining segment. A rational
 // quadratic Bézier traces the circular fillet tangent to both straight spans.
 // Fractional residue indices follow the arc, even when it cuts inside a bead.
-function roundTrackCorners(anchors, meta, smoothing) {
+function roundTrackCorners(anchors, meta, smoothing, radius = 10, maxShift = 5) {
   const strength = THREE.MathUtils.smoothstep(smoothing, 0.15, 0.55);
   if (!strength) return {controlPoints: anchors, ctrlMeta: meta};
-  const points = widenTightBends(anchors, meta, smoothing, 5 * smoothing * strength);
+  const points = widenTightBends(anchors, meta, radius * smoothing, maxShift * smoothing * strength);
   const original = strength < 1 ? new THREE.CatmullRomCurve3(anchors) : null;
   const controlPoints = [points[0]];
   const ctrlMeta = [meta[0]];
@@ -473,12 +531,10 @@ export function buildCoasterTrack(structure, chainId, options = {}) {
 
   const rawPoints = residues.map(r => toWorld(r));
 
-  const { controlPoints, ctrlMeta } = buildProteinControlPointsWithHelixLoops(
-    residues,
-    rawPoints,
-    smoothing,
-    helixLoopScale
-  );
+  const chromosome = chain.isChromosome || structure.isChromosome;
+  const { controlPoints, ctrlMeta } = chromosome
+    ? buildChromosomeControlPoints(rawPoints, smoothing)
+    : buildProteinControlPointsWithHelixLoops(residues, rawPoints, smoothing, helixLoopScale);
 
   // Ensure every expanded helix loop clears the theme-park ground by >= 2.5m without flattening circles
   let minCtrlY = Infinity;
@@ -508,10 +564,21 @@ export function buildCoasterTrack(structure, chainId, options = {}) {
   }
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, closeLoop, 'centripetal', 0.5);
-  curve.arcLengthDivisions = Math.max(3200, controlPoints.length * 14);
+  const spanCount = controlPoints.length - (closeLoop ? 0 : 1);
+  // Align lookup-table entries to guide points. Extremely long imports get
+  // at least one division per span without allocating 14 times the bead count.
+  const divisionsPerSpan = Math.max(1, Math.min(14, Math.floor(65536 / spanCount)));
+  curve.arcLengthDivisions = chromosome
+    ? spanCount * Math.max(divisionsPerSpan, Math.ceil(1200 / spanCount))
+    : Math.max(3200, controlPoints.length * 14);
   const totalLength = curve.getLength();
+  const nativeEndU = chromosome && closeLoop
+    ? curve.getLengths()[Math.round((nProteinCtrl - 1) * curve.arcLengthDivisions / spanCount)] / totalLength
+    : 1;
 
-  const numSamples = THREE.MathUtils.clamp(Math.round(totalLength * 3.2), 600, 5600);
+  const numSamples = chromosome
+    ? Math.min(16384, Math.max(320, Math.ceil(2.2 * totalLength), nRes * 3))
+    : THREE.MathUtils.clamp(Math.round(totalLength * 3.2), 600, 5600);
   const points = curve.getSpacedPoints(numSamples);
   if (closeLoop && points.length > 1) {
     points.pop();
@@ -536,7 +603,7 @@ export function buildCoasterTrack(structure, chainId, options = {}) {
 
     const cm0 = ctrlMeta[k0];
     const cm1 = ctrlMeta[k1];
-    const isLift = closeLoop && (segFloat >= nProteinCtrl - 0.5);
+    const isLift = closeLoop && (chromosome ? segFloat > nProteinCtrl - 1 + 1e-9 : segFloat >= nProteinCtrl - 0.5);
 
     let resFloat;
     if (isLift) {
@@ -737,6 +804,10 @@ export function buildCoasterTrack(structure, chainId, options = {}) {
     toWorld: toWorldFinal,
     rawPoints,
     controlPoints,
+    nativeEndU: chromosome ? nativeEndU : undefined,
+    // Inverse mapping for the exact bead under the cart, independent of
+    // render sampling. Only biological knots enter this lookup.
+    genomicKnots: chromosome ? Float64Array.from(ctrlMeta.slice(0, nProteinCtrl), m => m.resFloat) : null,
     curve,
     totalLength,
     ds,
@@ -771,17 +842,44 @@ export function sampleTrackAtU(track, uRaw) {
   const i1 = closeLoop ? (i0 + 1) % M : Math.min(M - 1, i0 + 1);
   const alpha = f - Math.floor(f);
 
-  const position = new THREE.Vector3().lerpVectors(points[i0], points[i1], alpha);
-  const tangent = new THREE.Vector3().lerpVectors(tangents[i0], tangents[i1], alpha).normalize();
+  let position, tangent;
+  let meta = alpha < 0.5 ? sampleMeta[i0] : sampleMeta[i1];
+  let resFloat = sampleMeta[i0].isLift || sampleMeta[i1].isLift
+    ? meta.resFloat
+    : THREE.MathUtils.lerp(sampleMeta[i0].resFloat, sampleMeta[i1].resFloat, alpha);
+
+  if (track.genomicKnots) {
+    const spans = track.controlPoints.length - (closeLoop ? 0 : 1);
+    const t = track.curve.getUtoTmapping(u);
+    // Evaluate the centerline itself so the cart does not move along chords
+    // at the sampled-ring boundaries. The tangent step is local to one knot.
+    position = track.curve.getPoint(t);
+    const delta = 0.001 / spans;
+    const before = t - delta;
+    const after = t + delta;
+    const ta = before < 0 ? (closeLoop ? 1 + before : 0) : before;
+    const tb = after > 1 ? (closeLoop ? after - 1 : 1) : after;
+    tangent = track.curve.getPoint(tb).sub(track.curve.getPoint(ta)).normalize();
+    if (tangent.lengthSq() === 0) tangent.copy(tangents[i0]);
+
+    const knot = t * spans;
+    const lastNative = track.genomicKnots.length - 1;
+    const lo = Math.min(lastNative, Math.floor(knot));
+    const hi = Math.min(lastNative, lo + 1);
+    const isLift = closeLoop && knot > lastNative + 1e-9;
+    resFloat = THREE.MathUtils.lerp(track.genomicKnots[lo], track.genomicKnots[hi], knot - lo);
+    const resIdx = Math.round(resFloat);
+    const residue = track.residues[resIdx];
+    meta = {...meta, u, t, segFloat: knot, resFloat, resIdx, residue, isLift, ss: isLift ? 'LIFT' : residue.ss};
+  } else {
+    position = new THREE.Vector3().lerpVectors(points[i0], points[i1], alpha);
+    tangent = new THREE.Vector3().lerpVectors(tangents[i0], tangents[i1], alpha).normalize();
+  }
+
   const normal = new THREE.Vector3().lerpVectors(normals[i0], normals[i1], alpha);
   normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
   const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
   const curvature = new THREE.Vector3().lerpVectors(curvatures[i0], curvatures[i1], alpha);
-
-  const meta = alpha < 0.5 ? sampleMeta[i0] : sampleMeta[i1];
-  const resFloat = sampleMeta[i0].isLift || sampleMeta[i1].isLift
-    ? meta.resFloat
-    : THREE.MathUtils.lerp(sampleMeta[i0].resFloat, sampleMeta[i1].resFloat, alpha);
 
   return {
     u,

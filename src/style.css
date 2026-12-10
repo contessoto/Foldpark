@@ -745,3 +745,7 @@ input[type="range"] {
 .catalog-label select { width: 100%; min-width: 0; }
 .catalog-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 #encode-status:empty { display: none; }
+
+.project-credits { padding: 12px 2px 0; color: #c3ccda; font-size: 0.8125rem; line-height: 1.5; }
+.project-credits a { color: #8bdfed; text-underline-offset: 2px; }
+.project-credits p { margin: 3px 0 0; }

@@ -29,16 +29,44 @@ const CHAIN_PALETTE = [
   '#38bdf8', '#f472b6', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#60a5fa', '#c084fc'
 ];
 
+// Thin straight sections first. An individual removal spans at most two neighboring
+// rings per pass; sharp bends, bank changes, and compartment boundaries get priority.
+function chromosomeRailRings(track) {
+  const limit = 12_288;
+  if (!track.chain.isChromosome || track.M <= limit) return null;
+  let rings = Array.from({ length: track.M }, (_, i) => i);
+  const midpoint = new THREE.Vector3();
+  const classAt = i => track.sampleMeta[i].isLift ? 'return' : track.sampleMeta[i].residue.compartment;
+  while (rings.length > limit) {
+    const candidates = [];
+    for (let k = 1; k < rings.length - 1; k += 2) {
+      const a = rings[k - 1], i = rings[k], b = rings[k + 1];
+      midpoint.lerpVectors(track.points[a], track.points[b], (i - a) / (b - a));
+      const lateralError = midpoint.distanceToSquared(track.points[i]);
+      const frameError = 2 - track.normals[a].dot(track.normals[b]) - track.tangents[a].dot(track.tangents[b]);
+      const boundary = classAt(i) !== classAt(a) || classAt(i) !== classAt(b);
+      candidates.push({ k, error: lateralError + frameError * 0.25 + (boundary ? 1e6 : 0) });
+    }
+    candidates.sort((a, b) => a.error - b.error);
+    const remove = new Set(candidates.slice(0, rings.length - limit).map(c => c.k));
+    rings = rings.filter((_, k) => !remove.has(k));
+  }
+  return rings;
+}
+
 // Fast single-mesh procedural vertex-colored tube extruded along precomputed track frames
-function buildExtrudedRailGeometry(points, tangents, normals, binormals, colors, offsetSide, offsetUp, radius, radialSegs, closeLoop) {
-  const M = points.length;
+function buildExtrudedRailGeometry(track, rings, colors, offsetSide, offsetUp, radius, radialSegs) {
+  const { points, normals, binormals, closeLoop } = track;
+  const M = rings ? rings.length : points.length;
   const ringCount = closeLoop ? M + 1 : M;
   const vertCount = ringCount * (radialSegs + 1);
 
   const positions = new Float32Array(vertCount * 3);
   const vNormals = new Float32Array(vertCount * 3);
   const vColors = new Float32Array(vertCount * 3);
-  const indices = [];
+  const IndexArray = vertCount > 65535 ? Uint32Array : Uint16Array;
+  const indices = new IndexArray((ringCount - 1) * radialSegs * 6);
+  let indexOffset = 0;
 
   const cosTable = new Float32Array(radialSegs + 1);
   const sinTable = new Float32Array(radialSegs + 1);
@@ -52,7 +80,7 @@ function buildExtrudedRailGeometry(points, tangents, normals, binormals, colors,
   const radialDir = new THREE.Vector3();
 
   for (let r = 0; r < ringCount; r++) {
-    const i = r % M;
+    const i = rings ? rings[r % M] : r % M;
     const p = points[i];
     const n = normals[i];
     const b = binormals[i];
@@ -84,7 +112,12 @@ function buildExtrudedRailGeometry(points, tangents, normals, binormals, colors,
       const b = (r + 1) * (radialSegs + 1) + j;
       const c = (r + 1) * (radialSegs + 1) + (j + 1);
       const d = r * (radialSegs + 1) + (j + 1);
-      indices.push(a, b, d, b, c, d);
+      indices[indexOffset++] = a;
+      indices[indexOffset++] = b;
+      indices[indexOffset++] = d;
+      indices[indexOffset++] = b;
+      indices[indexOffset++] = c;
+      indices[indexOffset++] = d;
     }
   }
 
@@ -92,7 +125,7 @@ function buildExtrudedRailGeometry(points, tangents, normals, binormals, colors,
   geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geom.setAttribute('normal', new THREE.BufferAttribute(vNormals, 3));
   geom.setAttribute('color', new THREE.BufferAttribute(vColors, 3));
-  geom.setIndex(indices);
+  geom.setIndex(new THREE.BufferAttribute(indices, 1));
   return geom;
 }
 
@@ -595,7 +628,7 @@ export class CoasterWorld {
 
     const colors = this._computeSampleColors(track);
     if (track.chain.isChromosome) this._buildChromosomeMap(track, colors);
-    const { points, tangents, normals, binormals, M, closeLoop, ds } = track;
+    const { points, tangents, normals, binormals, M, ds } = track;
 
     // 1. Extrude Left Rail, Right Rail, and Lower Spine Tube
     const railMat = new THREE.MeshStandardMaterial({
@@ -609,9 +642,11 @@ export class CoasterWorld {
       roughness: 0.35
     });
 
-    const leftGeom = buildExtrudedRailGeometry(points, tangents, normals, binormals, colors, -RAIL_HALF_GAUGE, 0, 0.068, 8, closeLoop);
-    const rightGeom = buildExtrudedRailGeometry(points, tangents, normals, binormals, colors, +RAIL_HALF_GAUGE, 0, 0.068, 8, closeLoop);
-    const spineGeom = buildExtrudedRailGeometry(points, tangents, normals, binormals, colors, 0, -SPINE_DEPTH, 0.125, 8, closeLoop);
+    const rings = chromosomeRailRings(track);
+    const radialSegs = track.chain.isChromosome && M > 8192 ? 6 : 8;
+    const leftGeom = buildExtrudedRailGeometry(track, rings, colors, -RAIL_HALF_GAUGE, 0, 0.068, radialSegs);
+    const rightGeom = buildExtrudedRailGeometry(track, rings, colors, +RAIL_HALF_GAUGE, 0, 0.068, radialSegs);
+    const spineGeom = buildExtrudedRailGeometry(track, rings, colors, 0, -SPINE_DEPTH, 0.125, radialSegs);
 
     this.trackGroup.add(
       new THREE.Mesh(leftGeom, railMat),
@@ -620,18 +655,20 @@ export class CoasterWorld {
     );
 
     // 2. Instanced Steel Cross-Ties (Sleepers & V-ribs connecting Spine -> Left & Right Rails)
-    const tieStep = Math.max(1, Math.round(1.05 / ds));
+    const minimumStep = track.chain.isChromosome ? Math.ceil(M / 4800) : 1;
+    const tieStep = Math.max(minimumStep, Math.round(1.05 / ds));
     const tieIndices = [];
     for (let i = 0; i < M; i += tieStep) tieIndices.push(i);
 
-    const crossbarGeom = new THREE.CylinderGeometry(0.036, 0.036, RAIL_HALF_GAUGE * 2, 6);
+    const denseChromosome = track.chain.isChromosome && track.nRes > 1000;
+    const crossbarGeom = new THREE.CylinderGeometry(0.036, 0.036, RAIL_HALF_GAUGE * 2, 6, 1, denseChromosome);
     crossbarGeom.rotateZ(Math.PI / 2); // aligned along X (binormal)
     const strutLen = Math.hypot(RAIL_HALF_GAUGE, SPINE_DEPTH);
     const strutAngle = Math.atan2(SPINE_DEPTH, RAIL_HALF_GAUGE);
     const tieMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.6, roughness: 0.35 });
 
     const crossInst = new THREE.InstancedMesh(crossbarGeom, tieMat, tieIndices.length);
-    const strutGeom = new THREE.CylinderGeometry(0.032, 0.032, strutLen, 6);
+    const strutGeom = new THREE.CylinderGeometry(0.032, 0.032, strutLen, 6, 1, denseChromosome);
     strutGeom.rotateZ(Math.PI / 2);
     const strutLInst = new THREE.InstancedMesh(strutGeom, tieMat, tieIndices.length);
     const strutRInst = new THREE.InstancedMesh(strutGeom, tieMat, tieIndices.length);
@@ -708,7 +745,10 @@ export class CoasterWorld {
       for (const index of [i, next]) {
         const p = track.points[index];
         coords.push(p.x, p.y, p.z);
-        if (!isReturn) palette.push(colors[i].r, colors[i].g, colors[i].b);
+        if (!isReturn) {
+          const color = this.colorMode === 'rainbow' && !track.sampleMeta[index].isLift ? colors[index] : colors[i];
+          palette.push(color.r, color.g, color.b);
+        }
       }
     }
     for (const [coords, isReturn] of [[path, false], [lift, true]]) {
@@ -796,7 +836,7 @@ export class CoasterWorld {
     const { rawPoints, residues } = track;
     const isChromosome = track.chain.isChromosome;
     const segments = isChromosome && rawPoints.length > 500 ? 6 : 12;
-    const sphereGeom = new THREE.SphereGeometry(0.32, segments, segments);
+    const sphereGeom = new THREE.SphereGeometry(0.32, segments, segments === 6 ? 4 : segments);
     const sphereMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       metalness: 0.25,
@@ -827,7 +867,10 @@ export class CoasterWorld {
     caInst.name = 'activeAtoms';
     this.molecularGroup.add(caInst);
 
-    if (rawPoints.length >= 2) {
+    // A chromosome's raw reference is its measured/simulated bead positions.
+    // A coarsely sampled interpolated tube through them creates spurious chords
+    // across the smoothed ride, especially for whole chromosomes.
+    if (!isChromosome && rawPoints.length >= 2) {
       const rawCurve = new THREE.CatmullRomCurve3(rawPoints, false, 'centripetal');
       const ghostTube = new THREE.Mesh(
         new THREE.TubeGeometry(rawCurve, Math.min(1200, rawPoints.length * 6), 0.14, 8, false),
@@ -847,6 +890,15 @@ export class CoasterWorld {
     structure.chains.forEach((ch, cIdx) => {
       if (ch.id === track.chain.id || ch.residues.length < 4) return;
       const pts = ch.residues.map(r => track.toWorld(r));
+      if (ch.isChromosome) {
+        const reference = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: CHAIN_PALETTE[cIdx % CHAIN_PALETTE.length], transparent: true, opacity: 0.35 })
+        );
+        reference.name = 'otherChains';
+        this.molecularGroup.add(reference);
+        return;
+      }
       const chCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
       const colHex = ch.isNucleic ? '#a855f7' : CHAIN_PALETTE[cIdx % CHAIN_PALETTE.length];
       const tubeMesh = new THREE.Mesh(
@@ -1086,7 +1138,10 @@ export class CoasterWorld {
     const orbitingChromosome = !this.renderer.xr.isPresenting && this.cameraMode === 'orbit' && this.track?.chain.isChromosome;
     const metersPerPixel = orbitingChromosome
       ? 2 * this.controls.getDistance() * Math.tan(THREE.MathUtils.degToRad(this.orbitCamera.fov / 2)) / h : 0;
-    this.chromosomeMap.visible = orbitingChromosome && (2 * RAIL_HALF_GAUGE / metersPerPixel < 2.8);
+    this.chromosomeMap.visible = orbitingChromosome && (
+      2 * RAIL_HALF_GAUGE / metersPerPixel < 2.8 ||
+      (this.track.nRes >= 80 && this.controls.getDistance() >= this.chromosomeOverviewDistance * 0.82)
+    );
     this.trackGroup.visible = !this.chromosomeMap.visible;
 
     if (this.renderer.xr.isPresenting) {
@@ -1166,6 +1221,7 @@ export class CoasterWorld {
         distance = Math.max(distance, local.dot(backward) + Math.max(
           Math.abs(local.dot(rightAxis)) / tanXAvailable, Math.abs(local.dot(upAxis)) / tanYAvailable));
       }
+      this.chromosomeOverviewDistance = distance;
       this.controls.maxDistance = Math.max(600, distance * 2);
       camera.far = Math.max(2500, this.controls.maxDistance + 2 * this.parkRadius);
       camera.updateProjectionMatrix();

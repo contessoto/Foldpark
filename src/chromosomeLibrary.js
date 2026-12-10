@@ -1,5 +1,7 @@
 import { ndbCatalog } from './ndbCatalog.js';
 
+export const DEFAULT_NDB_MODEL = 'contessoto-a549-chr1';
+
 export const chromosomeModels = {
   'chr-model': {
     study: 'Mello et al. (2026)', cellLine: 'GM12878', chromosome: '22',

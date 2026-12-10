@@ -1,4 +1,4 @@
-import { chromosomeModels } from './chromosomeLibrary.js';
+import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
 import { getEncodeCatalog, getEncodeTrajectories } from './encodeLibrary.js';
 
 const byId = id => document.getElementById(id);
@@ -38,13 +38,14 @@ export function createChromosomeBrowser(loadNDB, loadEncode, cancelLoad) {
   let trajectories = [];
   let generation = 0;
   options(study, [['', 'All studies'], ...distinct(models.map(([, m]) => m.study)).map(x => [x, x])]);
-  filterNDB('chr-model');
+  study.value = chromosomeModels[DEFAULT_NDB_MODEL].study;
+  filterNDB(DEFAULT_NDB_MODEL);
 
   function selectNDB(id) {
     const model = chromosomeModels[id];
     if (!model) return;
     showCollection('ndb');
-    if (study.value && study.value !== model.study) study.value = '';
+    if (study.value && study.value !== model.study) study.value = model.study;
     if (cell.value && cell.value !== model.cellLine) cell.value = '';
     filterNDB(id);
   }

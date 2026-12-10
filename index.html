@@ -166,11 +166,11 @@
 
       <div class="slider-group">
         <div class="slider-label-row">
-          <label for="smooth-slider">Track smoothing</label>
+          <label id="smooth-label" for="smooth-slider">Track smoothing</label>
           <span id="smooth-val" class="slider-badge">62%</span>
         </div>
-        <input id="smooth-slider" type="range" min="0" max="100" step="2" value="62" />
-        <div class="slider-hints"><span>More detail</span><span>Rounder turns</span></div>
+        <input id="smooth-slider" type="range" min="0" max="100" step="1" value="62" />
+        <div class="slider-hints"><span id="smooth-fine">More detail</span><span id="smooth-broad">Rounder turns</span></div>
       </div>
 
       <div class="toggle-grid">
@@ -247,6 +247,12 @@
         </div>
       </div>
     </section>
+    <footer class="project-credits">
+      <a href="https://contessotolab.org/#software" target="_blank" rel="noopener">Contessoto Lab</a>
+      <span aria-hidden="true"> · </span>
+      <a href="https://github.com/contessoto/Foldpark" target="_blank" rel="noopener">GitHub</a>
+      <p>Built with Antigravity Carbon, Gemini 4 Carbon High, and Codex Astra.</p>
+    </footer>
   </aside>
 
   <!-- Bottom Sequence Scrubber & Secondary Structure Map -->

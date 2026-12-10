@@ -1,10 +1,10 @@
 import { parseStructureText, getResidueFullName } from './pdbParser.js';
-import { buildCoasterTrack, stepCoasterPhysics } from './coasterMath.js';
+import { buildCoasterTrack, sampleTrackAtU, stepCoasterPhysics } from './coasterMath.js';
 import { CoasterWorld } from './coasterScene.js';
 import { parseChromosomeFile } from './chromosome.js';
 import { loadEncodeRide } from './encodeLibrary.js';
 import { createChromosomeBrowser } from './chromosomeBrowser.js';
-import { chromosomeModels } from './chromosomeLibrary.js';
+import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
 import { compartmentColor, genomicInterval } from './chromatinStyle.js';
 import { CoasterAudio } from './coasterAudio.js';
 import {
@@ -35,6 +35,10 @@ if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
 }
 const world = new CoasterWorld(viewportEl, themeSelect.value);
 const audio = new CoasterAudio();
+const viewByLibrary = {
+  protein: { smoothing: document.getElementById('smooth-slider').valueAsNumber / 100, sourceBeads: true },
+  chromosome: { smoothing: 0.90, sourceBeads: false }
+};
 
 // App state
 const appState = {
@@ -46,7 +50,7 @@ const appState = {
   isPlaying: true,
   speedMultiplier: 1.0,
   helixLoopScale: 1.45,
-  smoothing: document.getElementById('smooth-slider').valueAsNumber / 100,
+  smoothing: viewByLibrary.protein.smoothing,
   physicsMode: 'physics', // 'physics' | 'constant'
   closeLoop: true,
   ride: {
@@ -177,7 +181,10 @@ function syncStructureControls() {
     source.textContent = model.credit || ('ENCODE · ' + model.id + ' ↗');
   }
   document.getElementById('file-label').textContent = chrom ? 'Open .ndb / .cndb' : 'Open .pdb / .cif';
-  document.getElementById('beads-label').textContent = chrom ? 'Chromatin beads' : 'Cα Atoms';
+  document.getElementById('beads-label').textContent = chrom ? 'Source chromatin beads' : 'Cα Atoms';
+  document.getElementById('smooth-label').textContent = chrom ? 'Chromosome track smoothing' : 'Track smoothing';
+  document.getElementById('smooth-fine').textContent = chrom ? 'Follow individual beads' : 'More detail';
+  document.getElementById('smooth-broad').textContent = chrom ? 'Broader curves' : 'Rounder turns';
   document.getElementById('chains-label').textContent = chrom ? 'Other segments' : 'Other chains';
   document.getElementById('location-label').textContent = chrom ? 'GENOMIC LOCATION' : 'CURRENT RESIDUE';
   document.getElementById('protein-legend').hidden = chrom;
@@ -200,6 +207,13 @@ function acceptStructure(structure, sourceCode, title, preferredChain = null, en
   appState.structure = structure;
   appState.sourceCode = sourceCode;
   appState.encodeRide = encodeRide;
+  const view = viewByLibrary[structure.isChromosome ? 'chromosome' : 'protein'];
+  appState.smoothing = view.smoothing;
+  ui.chkAtoms.checked = view.sourceBeads;
+  world.showAtoms = view.sourceBeads;
+  const percent = Math.round(100 * appState.smoothing);
+  ui.smoothSlider.value = String(percent);
+  ui.smoothVal.textContent = percent + '%';
   if (!structure.isChromosome) ui.presetSelect.value = sourceCode || '';
   else if (!encodeRide && sourceCode) browser.selectNDB(sourceCode);
   else if (!sourceCode) chromosomeSelect.selectedIndex = -1;
@@ -253,6 +267,11 @@ function rebuildCoaster(resetPosition = false) {
   if (!appState.structure) return;
 
   const prevU = appState.ride.u;
+  // A new smoothing radius changes distances along the rail. Keep the rider at the
+  // same genomic locus while reshaping an already loaded chromosome.
+  const previousTrack = appState.track;
+  const anchor = !resetPosition && previousTrack?.chain.isChromosome && previousTrack.smoothing !== appState.smoothing
+    ? sampleTrackAtU(previousTrack, prevU) : null;
 
   appState.track = buildCoasterTrack(appState.structure, appState.chainId, {
     smoothing: appState.smoothing,
@@ -286,6 +305,23 @@ function rebuildCoaster(resetPosition = false) {
     world.frameParkOverview();
   } else {
     appState.ride.u = prevU;
+    if (anchor?.meta.isLift) {
+      const oldStart = previousTrack.nativeEndU;
+      const newStart = appState.track.nativeEndU;
+      if (oldStart < 1 && newStart < 1) {
+        const returnFraction = Math.max(0, (prevU - oldStart) / (1 - oldStart));
+        appState.ride.u = newStart + returnFraction * (1 - newStart);
+      }
+    } else if (anchor) {
+      const samples = appState.track.sampleMeta;
+      const i = samples.findIndex(sample => sample.resFloat >= anchor.resFloat);
+      if (i === 0) appState.ride.u = 0;
+      else if (i > 0) {
+        const a = samples[i - 1], b = samples[i];
+        const fraction = (anchor.resFloat - a.resFloat) / (b.resFloat - a.resFloat);
+        appState.ride.u = a.u + fraction * (b.u - a.u);
+      }
+    }
   }
 
   const sample = world.updateCartAndCamera(appState.ride.u);
@@ -474,7 +510,7 @@ libraryButtons.forEach(button => button.addEventListener('click', () => {
     ui.statusMsg.classList.add('hidden');
     return;
   }
-  loadPreset(chrom ? (chromosomeSelect.value || 'chr-model') : (ui.presetSelect.value || '1MBN'));
+  loadPreset(chrom ? (chromosomeSelect.value || DEFAULT_NDB_MODEL) : (ui.presetSelect.value || '1MBN'));
 }));
 
 ui.btnFetchPdb.addEventListener('click', () => fetchRemoteStructure(ui.pdbInput.value));
@@ -511,6 +547,9 @@ for (const [control, readout, key] of [
   const readShape = () => {
     readout.textContent = `${control.value}%`;
     appState[key] = control.valueAsNumber / 100;
+    if (key === 'smoothing') {
+      viewByLibrary[appState.structure?.isChromosome ? 'chromosome' : 'protein'].smoothing = appState.smoothing;
+    }
   };
   control.addEventListener('input', () => {
     readShape();
@@ -651,6 +690,8 @@ sceneryDialog.addEventListener('click', event => {
 });
 
 ui.chkAtoms.addEventListener('change', (e) => {
+  const library = appState.structure?.isChromosome ? 'chromosome' : 'protein';
+  viewByLibrary[library].sourceBeads = e.target.checked;
   world.showAtoms = e.target.checked;
   world.applyVisibilityFlags();
 });
@@ -833,6 +874,7 @@ world.renderer.setAnimationLoop((now) => {
   const params = new URLSearchParams(window.location.search);
   const pdbParam = (params.get('pdb') || '1MBN').trim().toUpperCase();
   const chainParam = params.get('chain') || null;
+  const library = params.has('chromosome') || params.has('encode') ? 'chromosome' : 'protein';
   const speedParam = parseFloat(params.get('speed'));
   const loopParam = parseInt(params.get('loop'), 10);
   const smoothParam = parseInt(params.get('smooth'), 10);
@@ -851,7 +893,8 @@ world.renderer.setAnimationLoop((now) => {
     ui.helixLoopVal.textContent = `${loopParam}%`;
   }
   if (!Number.isNaN(smoothParam) && smoothParam >= 0 && smoothParam <= 100) {
-    appState.smoothing = smoothParam / 100;
+    viewByLibrary[library].smoothing = smoothParam / 100;
+    appState.smoothing = viewByLibrary[library].smoothing;
     ui.smoothSlider.value = String(smoothParam);
     ui.smoothVal.textContent = `${smoothParam}%`;
   }
@@ -868,7 +911,9 @@ world.renderer.setAnimationLoop((now) => {
     ui.colorSelect.value = linkedColor;
     ui.colorSelect.dispatchEvent(new Event('change'));
   }
-  for (const [name, control] of [['atoms', ui.chkAtoms], ['chains', ui.chkChains], ['supports', ui.chkSupports]]) {
+  const atomsParam = params.get('atoms');
+  if (atomsParam === '0' || atomsParam === '1') viewByLibrary[library].sourceBeads = atomsParam === '1';
+  for (const [name, control] of [['chains', ui.chkChains], ['supports', ui.chkSupports]]) {
     const value = params.get(name);
     if (value === '0' || value === '1') {
       control.checked = value === '1';
@@ -877,6 +922,6 @@ world.renderer.setAnimationLoop((now) => {
   }
 
   if (params.has('encode')) loadEncodeModel(params.get('encode'), params.get('trajectory'), chainParam);
-  else if (params.has('chromosome')) loadPreset(params.get('chromosome'), chainParam);
+  else if (params.has('chromosome')) loadPreset(params.get('chromosome') || DEFAULT_NDB_MODEL, chainParam);
   else fetchRemoteStructure(pdbParam, chainParam);
 })();
