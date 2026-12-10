@@ -1,0 +1,882 @@
+import { parseStructureText, getResidueFullName } from './pdbParser.js';
+import { buildCoasterTrack, stepCoasterPhysics } from './coasterMath.js';
+import { CoasterWorld } from './coasterScene.js';
+import { parseChromosomeFile } from './chromosome.js';
+import { loadEncodeRide } from './encodeLibrary.js';
+import { createChromosomeBrowser } from './chromosomeBrowser.js';
+import { chromosomeModels } from './chromosomeLibrary.js';
+import { compartmentColor, genomicInterval } from './chromatinStyle.js';
+import { CoasterAudio } from './coasterAudio.js';
+import {
+  generateChimeraXScript,
+  generateVMDScript,
+  generatePyMOLScript,
+  triggerTextDownload
+} from './exporters.js';
+
+const PRESET_DESCRIPTIONS = {
+  '1MBN': '1MBN • Sperm Whale Myoglobin (8 α-Helices + Heme Cofactor)',
+  '1EMA': '1EMA • Green Fluorescent Protein GFP (β-Barrel + Chromophore)',
+  '1UBQ': '1UBQ • Human Ubiquitin (Classic β-Grasp Fold)',
+  '1CLL': '1CLL • Human Calmodulin (Central Helix + 4 Ca²⁺ Ions)',
+  '1TIM': '1TIM • Triosephosphate Isomerase ((α/β)₈ TIM Barrel)',
+  '1HK0': '1HK0 • Human γD-Crystallin (Double Greek-Key β-Sandwich)',
+  '1AOI': '1AOI • Nucleosome Core Particle (DNA Superhelix + Histone Octamer)'
+};
+
+let latestLoad = 0;
+const PRESET_IDS = new Set(Object.keys(PRESET_DESCRIPTIONS));
+
+const viewportEl = document.getElementById('viewport');
+const themeSelect = document.getElementById('theme-select');
+const linkedTheme = new URLSearchParams(location.search).get('theme');
+if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
+  themeSelect.value = linkedTheme;
+}
+const world = new CoasterWorld(viewportEl, themeSelect.value);
+const audio = new CoasterAudio();
+
+// App state
+const appState = {
+  sourceCode: '1MBN', // PDB/UniProt code for shareable URLs (null if local uploaded file)
+  structure: null,
+  encodeRide: null,
+  chainId: 'A',
+  track: null,
+  isPlaying: true,
+  speedMultiplier: 1.0,
+  helixLoopScale: 1.45,
+  smoothing: document.getElementById('smooth-slider').valueAsNumber / 100,
+  physicsMode: 'physics', // 'physics' | 'constant'
+  closeLoop: true,
+  ride: {
+    u: 0.0,
+    speed: 17.5,
+    gForce: 1.0,
+    isOnLift: false
+  }
+};
+
+// UI References
+const ui = {
+  proteinTitle: document.getElementById('hud-protein-title'),
+  hudSpeed: document.getElementById('hud-speed'),
+  hudGForce: document.getElementById('hud-gforce'),
+  hudResidue: document.getElementById('hud-residue'),
+  hudSSBadge: document.getElementById('hud-ss-badge'),
+  chainStats: document.getElementById('chain-stats'),
+  presetSelect: document.getElementById('preset-select'),
+  pdbInput: document.getElementById('pdb-input'),
+  btnFetchPdb: document.getElementById('btn-fetch-pdb'),
+  fileUpload: document.getElementById('file-upload'),
+  chainSelect: document.getElementById('chain-select'),
+  statusMsg: document.getElementById('status-msg'),
+  speedSlider: document.getElementById('speed-slider'),
+  speedVal: document.getElementById('speed-val'),
+  helixLoopSlider: document.getElementById('helix-loop-slider'),
+  helixLoopVal: document.getElementById('helix-loop-val'),
+  smoothSlider: document.getElementById('smooth-slider'),
+  smoothVal: document.getElementById('smooth-val'),
+  btnPhysicsMode: document.getElementById('btn-physics-mode'),
+  btnCloseLoop: document.getElementById('btn-close-loop'),
+  camBtns: Array.from(document.querySelectorAll('.cam-btn')),
+  btnWebXR: document.getElementById('btn-webxr'),
+  btnResetLook: document.getElementById('btn-reset-look'),
+  colorSelect: document.getElementById('color-select'),
+  themeSelect,
+  chkAtoms: document.getElementById('chk-atoms'),
+  chkChains: document.getElementById('chk-chains'),
+  chkSupports: document.getElementById('chk-supports'),
+  expChimeraX: document.getElementById('exp-chimerax'),
+  expVMD: document.getElementById('exp-vmd'),
+  expPyMOL: document.getElementById('exp-pymol'),
+  btnShare: document.getElementById('btn-share'),
+  btnAudio: document.getElementById('btn-audio'),
+  btnToggleUI: document.getElementById('btn-toggle-ui'),
+  controlPanel: document.getElementById('control-panel'),
+  btnPlay: document.getElementById('btn-play'),
+  btnRestart: document.getElementById('btn-restart'),
+  lblNter: document.getElementById('lbl-nter'),
+  lblCter: document.getElementById('lbl-cter'),
+  ssBarContainer: document.getElementById('ss-bar-container'),
+  ssCanvas: document.getElementById('ss-strip-canvas'),
+  playhead: document.getElementById('scrubber-playhead'),
+  dropOverlay: document.getElementById('drop-overlay')
+};
+
+function showStatus(msg, isError = false, autoHideMs = 4200) {
+  clearTimeout(showStatus._timer);
+  ui.statusMsg.textContent = msg;
+  ui.statusMsg.classList.toggle('error', isError);
+  ui.statusMsg.classList.remove('hidden');
+  if (autoHideMs > 0) {
+    showStatus._timer = setTimeout(() => {
+      ui.statusMsg.classList.add('hidden');
+    }, autoHideMs);
+  }
+}
+
+function buildShareableURL() {
+  const url = new URL(window.location.href);
+  for (const key of ['pdb', 'chromosome', 'encode', 'trajectory']) url.searchParams.delete(key);
+  if (appState.encodeRide) {
+    url.searchParams.set('encode', appState.sourceCode);
+    url.searchParams.set('trajectory', appState.encodeRide.trajectory.id);
+  } else {
+    url.searchParams.set(appState.structure.isChromosome ? 'chromosome' : 'pdb', appState.sourceCode);
+  }
+  url.searchParams.set('chain', appState.chainId);
+  url.searchParams.set('speed', appState.speedMultiplier.toFixed(2));
+  url.searchParams.set('loop', String(Math.round(appState.helixLoopScale * 100)));
+  url.searchParams.set('smooth', String(Math.round(appState.smoothing * 100)));
+  url.searchParams.set('cam', world.cameraMode);
+  url.searchParams.delete('zoom');
+  if (world.cameraMode !== 'orbit' && world.targetRideZoom !== 1) {
+    url.searchParams.set('zoom', world.targetRideZoom.toFixed(3));
+  }
+  url.searchParams.set('physics', appState.physicsMode);
+  url.searchParams.set('closed', appState.closeLoop ? '1' : '0');
+  url.searchParams.set('color', ui.colorSelect.value);
+  url.searchParams.set('theme', ui.themeSelect.value);
+  url.searchParams.set('atoms', ui.chkAtoms.checked ? '1' : '0');
+  url.searchParams.set('chains', ui.chkChains.checked ? '1' : '0');
+  url.searchParams.set('supports', ui.chkSupports.checked ? '1' : '0');
+  return url.toString();
+}
+
+const chromosomeSelect = document.getElementById('chromosome-select');
+const libraryButtons = [...document.querySelectorAll('[data-library]')];
+const colorMap = { HELIX: '#ff3d8b', SHEET: '#ffb703', LOOP: '#22d3ee', DNA: '#a855f7', LIFT: '#475569' };
+
+let encodeController;
+const browser = createChromosomeBrowser(loadPreset, loadEncodeModel, () => {
+  beginLoad();
+  ui.statusMsg.classList.add('hidden');
+});
+
+function beginLoad() {
+  encodeController?.abort();
+  encodeController = null;
+  browser.cancelPending();
+  return ++latestLoad;
+}
+
+function syncStructureControls() {
+  const chrom = Boolean(appState.structure.isChromosome);
+  const model = appState.encodeRide?.model || (chrom && chromosomeModels[appState.sourceCode]);
+  document.getElementById('protein-library').hidden = chrom;
+  document.getElementById('chromosome-library').hidden = !chrom;
+  libraryButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.library === (chrom ? 'chromosome' : 'protein'))));
+  const source = document.getElementById('model-source');
+  source.hidden = !model;
+  const note = document.getElementById('model-note');
+  note.hidden = !model;
+  note.textContent = appState.encodeRide ? 'Simulated chromosome. The ride follows the first available frame of this replica.' : model?.note || '';
+  if (model) {
+    source.href = model.source;
+    source.textContent = model.credit || ('ENCODE · ' + model.id + ' ↗');
+  }
+  document.getElementById('file-label').textContent = chrom ? 'Open .ndb / .cndb' : 'Open .pdb / .cif';
+  document.getElementById('beads-label').textContent = chrom ? 'Chromatin beads' : 'Cα Atoms';
+  document.getElementById('chains-label').textContent = chrom ? 'Other segments' : 'Other chains';
+  document.getElementById('location-label').textContent = chrom ? 'GENOMIC LOCATION' : 'CURRENT RESIDUE';
+  document.getElementById('protein-legend').hidden = chrom;
+  document.getElementById('chromatin-legend').hidden = !chrom;
+  document.getElementById('protein-export').hidden = chrom;
+  document.getElementById('visual-section-label').textContent = chrom ? '4. Visuals' : '4. Visuals & Molecular Export';
+  ui.helixLoopSlider.closest('.slider-group').hidden = chrom;
+  const colorOptions = ui.colorSelect.options;
+  for (const opt of colorOptions) {
+    if (opt.value === 'ss') opt.textContent = chrom ? 'Chromatin compartments' : 'Secondary structure (α/β)';
+    if (opt.value === 'rainbow') opt.textContent = chrom ? 'Rainbow (genomic order)' : 'Rainbow (N → C)';
+    if (['bfactor', 'hydro'].includes(opt.value)) opt.disabled = opt.hidden = chrom;
+  }
+  if (ui.colorSelect.selectedOptions[0]?.disabled) ui.colorSelect.value = 'ss';
+  world.colorMode = ui.colorSelect.value;
+  setClosedCircuit(appState.closeLoop);
+}
+
+function acceptStructure(structure, sourceCode, title, preferredChain = null, encodeRide = null) {
+  appState.structure = structure;
+  appState.sourceCode = sourceCode;
+  appState.encodeRide = encodeRide;
+  if (!structure.isChromosome) ui.presetSelect.value = sourceCode || '';
+  else if (!encodeRide && sourceCode) browser.selectNDB(sourceCode);
+  else if (!sourceCode) chromosomeSelect.selectedIndex = -1;
+  ui.proteinTitle.textContent = title;
+  ui.proteinTitle.title = title;
+  syncStructureControls();
+  populateChainDropdown(structure, preferredChain);
+  rebuildCoaster(true);
+}
+
+function refreshChromatinLegend(chain) {
+  const legend = document.getElementById('chromatin-legend');
+  const types = [...new Set(chain.residues.map(bead => bead.compartment || 'NA'))].sort();
+  legend.replaceChildren();
+  for (const type of types) {
+    const label = document.createElement('span');
+    const dot = document.createElement('i');
+    dot.style.backgroundColor = compartmentColor(type);
+    label.append(dot, type === 'NA' ? 'Unassigned' : type);
+    legend.appendChild(label);
+  }
+  if (appState.closeLoop) {
+    const extra = document.createElement('span');
+    const dot = document.createElement('i');
+    dot.className = 'dot-lift';
+    extra.append(dot, 'Return');
+    legend.appendChild(extra);
+  }
+}
+
+function populateChainDropdown(structure, preferredChainId = null) {
+  ui.chainSelect.replaceChildren();
+  for (const ch of structure.chains) {
+    const opt = document.createElement('option');
+    opt.value = ch.id;
+    opt.textContent = ch.isChromosome ? `${ch.id} (${ch.length} beads)` : ch.isNucleic
+      ? `Chain ${ch.id} (${ch.length} nt • DNA/RNA)`
+      : `Chain ${ch.id} (${ch.length} aa • ${ch.helixPct}% α, ${ch.sheetPct}% β)`;
+    ui.chainSelect.appendChild(opt);
+  }
+
+  let target = structure.chains.find(c => c.id === preferredChainId);
+  if (!target) {
+    target = structure.chains[0];
+  }
+  appState.chainId = target.id;
+  ui.chainSelect.value = target.id;
+}
+
+function rebuildCoaster(resetPosition = false) {
+  if (!appState.structure) return;
+
+  const prevU = appState.ride.u;
+
+  appState.track = buildCoasterTrack(appState.structure, appState.chainId, {
+    smoothing: appState.smoothing,
+    helixLoopScale: appState.helixLoopScale,
+    closeLoop: appState.closeLoop,
+    bankingStrength: 1.15
+  });
+
+  world.rebuildSceneForTrack(appState.structure, appState.track);
+
+  const ch = appState.track.chain;
+  ui.chainStats.textContent = `${ch.length} ${ch.isChromosome ? 'beads' : ch.isNucleic ? 'nt' : 'aa'} • ${Math.round(appState.track.totalLength)} m`;
+
+  const firstRes = ch.residues[0];
+  const lastRes = ch.residues[ch.residues.length - 1];
+  if (ch.isChromosome) {
+    ui.lblNter.textContent = firstRes.startBp == null ? `Bead ${firstRes.resSeq}` : `${firstRes.startBp.toLocaleString('en-US')} bp`;
+    ui.lblCter.textContent = lastRes.endBp == null ? `Bead ${lastRes.resSeq}` : `${lastRes.endBp.toLocaleString('en-US')} bp`;
+    refreshChromatinLegend(ch);
+  } else {
+    ui.lblNter.textContent = `${ch.isNucleic ? "5′" : 'N-ter'}: ${firstRes.resName} ${firstRes.resSeq}`;
+    ui.lblCter.textContent = `${ch.isNucleic ? "3′" : 'C-ter'}: ${lastRes.resName} ${lastRes.resSeq}`;
+  }
+
+  drawSecondaryStructureStrip(appState.track);
+
+  if (resetPosition) {
+    appState.ride.u = 0.0;
+    appState.ride.speed = 16.0 * appState.speedMultiplier;
+    world.resetCockpitLook();
+    world.frameParkOverview();
+  } else {
+    appState.ride.u = prevU;
+  }
+
+  const sample = world.updateCartAndCamera(appState.ride.u);
+  updateTelemetryHUD(sample);
+}
+
+function drawSecondaryStructureStrip(track) {
+  const canvas = ui.ssCanvas;
+  const rect = ui.ssBarContainer.getBoundingClientRect();
+  const width = Math.max(300, Math.floor(rect.width || 600));
+  canvas.width = width;
+  canvas.height = 18;
+  const ctx = canvas.getContext('2d');
+
+  const { M, sampleMeta } = track;
+  for (let x = 0; x < width; x++) {
+    const idx = Math.min(M - 1, Math.floor((x / width) * M));
+    const ss = sampleMeta[idx].ss || 'LOOP';
+    ctx.fillStyle = ss === 'CHROMATIN' ? compartmentColor(sampleMeta[idx].residue.compartment) : (colorMap[ss] || colorMap.LOOP);
+    ctx.fillRect(x, 0, 1, 18);
+  }
+}
+
+async function loadPreset(id, preferredChain = null) {
+  const request = beginLoad();
+  const chrom = Object.hasOwn(chromosomeModels, id);
+  if (!chrom && !PRESET_IDS.has(id)) {
+    showStatus('This model is not in the Foldpark library.', true, 6000);
+    return;
+  }
+  showStatus(`Loading ${chrom ? chromosomeModels[id].title : id}…`, false, 0);
+  try {
+    const path = chrom ? (chromosomeModels[id].path || './chromosomes/' + id + '.ndb') : './pdbs/' + id + '.pdb';
+    const response = await fetch(path);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const parsed = chrom ? await parseChromosomeFile(new File([await response.blob()], path.split('/').pop()))
+      : parseStructureText(await response.text(), path);
+    if (request !== latestLoad) return;
+    acceptStructure(parsed, id, chrom ? chromosomeModels[id].description : PRESET_DESCRIPTIONS[id], preferredChain);
+    ui.statusMsg.classList.add('hidden');
+  } catch (err) {
+    if (request === latestLoad) showStatus(`Could not load ${id}: ${err.message}`, true, 6500);
+  }
+}
+
+async function loadEncodeModel(id, trajectoryId, preferredChain = null) {
+  const request = beginLoad();
+  encodeController = new AbortController();
+  const signal = encodeController.signal;
+  showStatus('Loading the selected ENCODE conformation…', false, 0);
+  try {
+    const choice = await browser.prepareEncode(id, trajectoryId);
+    if (!choice || request !== latestLoad) return;
+    const structure = await loadEncodeRide(id, choice.trajectory.id, { signal });
+    if (request !== latestLoad) return;
+    acceptStructure(structure, id, structure.title, preferredChain, choice);
+    ui.statusMsg.classList.add('hidden');
+  } catch (err) {
+    if (request === latestLoad) showStatus('Could not load this ENCODE ride. ' + err.message, true, 8000);
+  }
+}
+
+async function fetchRemoteStructure(rawCode, preferredChain = null) {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) return;
+
+  if (PRESET_IDS.has(code)) {
+    await loadPreset(code, preferredChain);
+    return;
+  }
+
+  const request = beginLoad();
+  ui.btnFetchPdb.disabled = true;
+  showStatus(`Fetching "${code}" from RCSB PDB / AlphaFold DB...`, false, 0);
+
+  try {
+    let text = null;
+    let filename = `${code}.pdb`;
+
+    if (/^[0-9][A-Z0-9]{3}$/.test(code)) {
+      const pdbResp = await fetch(`https://files.rcsb.org/download/${code}.pdb`);
+      if (pdbResp.ok) {
+        text = await pdbResp.text();
+        filename = `${code}.pdb`;
+      } else {
+        const cifResp = await fetch(`https://files.rcsb.org/download/${code}.cif`);
+        if (!cifResp.ok) throw new Error(`PDB ID ${code} not found on RCSB.`);
+        text = await cifResp.text();
+        filename = `${code}.cif`;
+      }
+    } else {
+      const uniprot = code.replace(/^AF-/, '').replace(/-F1.*$/, '');
+      let pdbUrl = `https://alphafold.ebi.ac.uk/files/AF-${uniprot}-F1-model_v4.pdb`;
+      try {
+        const apiResp = await fetch(`https://alphafold.ebi.ac.uk/api/prediction/${uniprot}`);
+        if (apiResp.ok) {
+          const entries = await apiResp.json();
+          if (Array.isArray(entries) && entries[0]?.pdbUrl) {
+            pdbUrl = entries[0].pdbUrl;
+          }
+        }
+      } catch (_) {
+        // Fallback to direct v4 URL
+      }
+      const afResp = await fetch(pdbUrl);
+      if (!afResp.ok) throw new Error(`ID "${code}" not found on RCSB PDB or AlphaFold DB.`);
+      text = await afResp.text();
+      filename = `AF-${uniprot}.pdb`;
+    }
+
+    if (request !== latestLoad) return;
+    const parsed = parseStructureText(text, filename);
+    const displayID = filename.startsWith('AF-') ? filename.slice(0, -4) : parsed.pdbId;
+    acceptStructure(parsed, code, `${displayID} • ${parsed.title}`, preferredChain);
+    showStatus(`Structure ${displayID} loaded!`, false, 3500);
+  } catch (err) {
+    if (request === latestLoad) showStatus(err.message, true, 6500);
+  } finally {
+    ui.btnFetchPdb.disabled = false;
+  }
+}
+
+async function handleLocalFile(file) {
+  if (!file) return;
+  const request = beginLoad();
+  showStatus(`Reading ${file.name}…`, false, 0);
+  try {
+    const chrom = /\.(cndb|ndb)$/i.test(file.name);
+    const parsed = chrom ? await parseChromosomeFile(file) : parseStructureText(await file.text(), file.name);
+    if (request !== latestLoad) return;
+    acceptStructure(parsed, null, `${file.name} • ${parsed.title}`);
+    showStatus(chrom ? 'First chromosome conformation loaded.' : 'Structure loaded.', false, 3200);
+  } catch (err) {
+    if (request === latestLoad) showStatus(`Could not open ${file.name}: ${err.message}`, true, 8000);
+  } finally {
+    ui.fileUpload.value = '';
+  }
+}
+
+function updateTelemetryHUD(sample) {
+  if (!sample) return;
+  const kmh = Math.round(appState.ride.speed * 3.6);
+  ui.hudSpeed.textContent = `${kmh} km/h`;
+  ui.hudGForce.textContent = `${appState.ride.gForce.toFixed(1)} G`;
+
+  const meta = sample.meta;
+  ui.hudSSBadge.style.color = '';
+  if (meta.isLift) {
+    ui.hudResidue.textContent = appState.structure.isChromosome ? 'Scenic return to start' : 'Scenic Return C → N';
+    ui.hudSSBadge.textContent = appState.structure.isChromosome ? 'RETURN' : 'C→N LIFT';
+    ui.hudSSBadge.className = 'ss-badge ss-lift';
+  } else if (appState.structure.isChromosome) {
+    const bead = meta.residue;
+    ui.hudResidue.textContent = genomicInterval(bead);
+    ui.hudSSBadge.textContent = bead.compartment && bead.compartment !== 'NA' ? bead.compartment : 'Unassigned';
+    ui.hudSSBadge.className = 'ss-badge ss-chromatin';
+    ui.hudSSBadge.style.color = compartmentColor(bead.compartment);
+  } else {
+    const r = meta.residue;
+    ui.hudResidue.textContent = `${r.resName} ${r.resSeq} • ${getResidueFullName(r.resName)}`;
+    if (meta.ss === 'HELIX') {
+      const isInverted = sample.normal.y < -0.15;
+      ui.hudSSBadge.textContent = isInverted ? 'α-HELIX • 360° LOOP!' : 'α-HELIX LOOP';
+      ui.hudSSBadge.className = 'ss-badge ss-helix';
+    } else if (meta.ss === 'SHEET') {
+      ui.hudSSBadge.textContent = 'β-SHEET';
+      ui.hudSSBadge.className = 'ss-badge ss-sheet';
+    } else if (meta.ss === 'DNA') {
+      ui.hudSSBadge.textContent = 'DNA SUPERHELIX';
+      ui.hudSSBadge.className = 'ss-badge ss-dna';
+    } else {
+      ui.hudSSBadge.textContent = 'LOOP / TURN';
+      ui.hudSSBadge.className = 'ss-badge ss-loop';
+    }
+  }
+
+  ui.playhead.style.left = `${(sample.u * 100).toFixed(2)}%`;
+}
+
+// Wire UI Events
+ui.presetSelect.addEventListener('change', (e) => loadPreset(e.target.value));
+libraryButtons.forEach(button => button.addEventListener('click', () => {
+  const chrom = button.dataset.library === 'chromosome';
+  if (Boolean(appState.structure?.isChromosome) === chrom && appState.structure) {
+    beginLoad();
+    ui.statusMsg.classList.add('hidden');
+    return;
+  }
+  loadPreset(chrom ? (chromosomeSelect.value || 'chr-model') : (ui.presetSelect.value || '1MBN'));
+}));
+
+ui.btnFetchPdb.addEventListener('click', () => fetchRemoteStructure(ui.pdbInput.value));
+ui.pdbInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') fetchRemoteStructure(ui.pdbInput.value);
+});
+
+ui.fileUpload.addEventListener('change', (e) => {
+  if (e.target.files?.[0]) handleLocalFile(e.target.files[0]);
+});
+
+ui.chainSelect.addEventListener('change', (e) => {
+  appState.chainId = e.target.value;
+  rebuildCoaster(true);
+});
+
+ui.speedSlider.addEventListener('input', (e) => {
+  appState.speedMultiplier = parseFloat(e.target.value);
+  ui.speedVal.textContent = `${appState.speedMultiplier.toFixed(2)}×`;
+});
+
+// Update the readout while dragging. Rebuild the meshes when the thumb settles
+// or on release so long chromosome tracks keep rendering during the gesture.
+let shapeTimer;
+function applyTrackShape() {
+  clearTimeout(shapeTimer);
+  if (appState.track && (appState.track.smoothing !== appState.smoothing ||
+      appState.track.helixLoopScale !== appState.helixLoopScale)) rebuildCoaster(false);
+}
+for (const [control, readout, key] of [
+  [ui.helixLoopSlider, ui.helixLoopVal, 'helixLoopScale'],
+  [ui.smoothSlider, ui.smoothVal, 'smoothing']
+]) {
+  const readShape = () => {
+    readout.textContent = `${control.value}%`;
+    appState[key] = control.valueAsNumber / 100;
+  };
+  control.addEventListener('input', () => {
+    readShape();
+    clearTimeout(shapeTimer);
+    shapeTimer = setTimeout(applyTrackShape, 140);
+  });
+  control.addEventListener('change', () => {
+    readShape();
+    applyTrackShape();
+  });
+}
+
+function setPhysicsMode(mode) {
+  appState.physicsMode = mode;
+  const isGrav = mode === 'physics';
+  ui.btnPhysicsMode.classList.toggle('active', isGrav);
+  ui.btnPhysicsMode.textContent = isGrav ? '🎢 Physics: Gravity' : '⚡ Physics: Constant';
+}
+
+ui.btnPhysicsMode.addEventListener('click', () => {
+  setPhysicsMode(appState.physicsMode === 'physics' ? 'constant' : 'physics');
+});
+
+function setClosedCircuit(closed) {
+  appState.closeLoop = closed;
+  ui.btnCloseLoop.classList.toggle('active', closed);
+  ui.btnCloseLoop.textContent = closed ? '🔁 Closed Circuit' : (appState.structure?.isChromosome ? '➡️ Start → End' : '➡️ N → C Only');
+}
+
+ui.btnCloseLoop.addEventListener('click', () => {
+  setClosedCircuit(!appState.closeLoop);
+  rebuildCoaster(false);
+});
+
+function setCameraMode(mode) {
+  world.setCameraMode(mode);
+  ui.camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
+  if (mode === 'orbit') {
+    world.frameParkOverview();
+  }
+}
+
+ui.camBtns.forEach(btn => {
+  btn.addEventListener('click', () => setCameraMode(btn.dataset.cam));
+});
+
+ui.btnResetLook.addEventListener('click', () => world.resetView());
+
+// Share button: updates browser URL parameters and copies deep-link to clipboard
+ui.btnShare.addEventListener('click', async () => {
+  if (!appState.structure) {
+    showStatus('Load a structure before sharing your ride.');
+    return;
+  }
+  if (!appState.sourceCode) {
+    showStatus('This ride uses a local file. Send the file to your colleagues so they can open it in Foldpark.', false, 8000);
+    return;
+  }
+  const shareUrl = buildShareableURL();
+  window.history.replaceState(null, '', shareUrl);
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    ui.btnShare.textContent = '✅ Copied!';
+    showStatus('Shareable link copied to clipboard!', false, 3500);
+    setTimeout(() => { ui.btnShare.textContent = '🔗 Share'; }, 2200);
+  } catch (_) {
+    showStatus(`Share link ready in address bar: ${shareUrl}`, false, 5000);
+  }
+});
+
+// WebXR Immersive VR Launch (with automatic fallback to Split-Screen Stereo VR if no headset detected)
+ui.btnWebXR.addEventListener('click', async () => {
+  if (navigator.xr) {
+    try {
+      const supported = await navigator.xr.isSessionSupported('immersive-vr');
+      if (supported) {
+        await world.toggleVRSession();
+        return;
+      }
+    } catch (_) {
+      // Fallback to stereo mode
+    }
+  }
+  setCameraMode('stereo');
+  showStatus('Immersive VR is unavailable. Switched to split-screen stereo.', false, 5000);
+});
+
+ui.colorSelect.addEventListener('change', (e) => {
+  world.colorMode = e.target.value;
+  rebuildCoaster(false);
+});
+
+const sceneryDialog = document.getElementById('scenery-picker');
+const sceneryOptions = document.getElementById('scenery-options');
+for (const option of ui.themeSelect.options) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'scenery-card';
+  button.dataset.theme = option.value;
+  const preview = new Image();
+  preview.alt = '';
+  preview.loading = 'lazy';
+  preview.width = 300;
+  preview.height = 156;
+  preview.src = `./scenery/thumbs/${option.value}.webp`;
+  const label = document.createElement('span');
+  label.textContent = option.textContent;
+  button.append(preview, label);
+  button.addEventListener('click', () => {
+    ui.themeSelect.value = option.value;
+    ui.themeSelect.dispatchEvent(new Event('change'));
+    sceneryDialog.close();
+  });
+  sceneryOptions.appendChild(button);
+}
+
+function syncSceneryPicker() {
+  for (const button of sceneryOptions.children) {
+    button.setAttribute('aria-pressed', String(button.dataset.theme === ui.themeSelect.value));
+  }
+}
+syncSceneryPicker();
+ui.themeSelect.addEventListener('change', () => {
+  world.setTheme(ui.themeSelect.value);
+  syncSceneryPicker();
+});
+document.getElementById('btn-scenery').addEventListener('click', () => {
+  sceneryDialog.showModal();
+  sceneryOptions.querySelector('[aria-pressed="true"]').focus();
+});
+document.getElementById('btn-close-scenery').addEventListener('click', () => sceneryDialog.close());
+sceneryDialog.addEventListener('click', event => {
+  if (event.target !== sceneryDialog) return;
+  const box = sceneryDialog.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) {
+    sceneryDialog.close();
+  }
+});
+
+ui.chkAtoms.addEventListener('change', (e) => {
+  world.showAtoms = e.target.checked;
+  world.applyVisibilityFlags();
+});
+ui.chkChains.addEventListener('change', (e) => {
+  world.showOtherChains = e.target.checked;
+  world.applyVisibilityFlags();
+});
+ui.chkSupports.addEventListener('change', (e) => {
+  world.showSupports = e.target.checked;
+  world.applyVisibilityFlags();
+});
+
+// Molecular Software Exporters (ChimeraX / VMD / PyMOL)
+ui.expChimeraX.addEventListener('click', () => {
+  if (!appState.structure || !appState.track) return;
+  const code = generateChimeraXScript(appState.structure, appState.track, appState.speedMultiplier);
+  const fname = `coaster_${appState.structure.pdbId}_${appState.chainId}_chimerax.py`;
+  triggerTextDownload(fname, code);
+  showStatus(`Downloaded ChimeraX script (${fname})! Open it directly in ChimeraX.`, false, 4500);
+});
+
+ui.expVMD.addEventListener('click', () => {
+  if (!appState.structure || !appState.track) return;
+  const code = generateVMDScript(appState.structure, appState.track, appState.speedMultiplier);
+  const fname = `coaster_${appState.structure.pdbId}_${appState.chainId}_vmd.tcl`;
+  triggerTextDownload(fname, code);
+  showStatus(`Downloaded VMD script (${fname})! Run with: vmd -e ${fname}`, false, 4500);
+});
+
+ui.expPyMOL.addEventListener('click', () => {
+  if (!appState.structure || !appState.track) return;
+  const code = generatePyMOLScript(appState.structure, appState.track, appState.speedMultiplier);
+  const fname = `coaster_${appState.structure.pdbId}_${appState.chainId}_pymol.pml`;
+  triggerTextDownload(fname, code);
+  showStatus(`Downloaded PyMOL script (${fname})! Open in PyMOL and press Play.`, false, 4500);
+});
+
+// Audio & UI Panel Toggles
+ui.btnAudio.addEventListener('click', () => {
+  const on = audio.toggle();
+  ui.btnAudio.classList.toggle('active', on);
+  ui.btnAudio.textContent = on ? '🔊 Sound' : '🔇 Sound';
+});
+
+function setPanelOpen(open) {
+  ui.controlPanel.classList.toggle('hidden', !open);
+  ui.btnToggleUI.setAttribute('aria-expanded', String(open));
+}
+
+function togglePanel() {
+  setPanelOpen(ui.controlPanel.classList.contains('hidden'));
+}
+
+ui.btnToggleUI.setAttribute('aria-controls', ui.controlPanel.id);
+setPanelOpen(!window.matchMedia('(max-width: 620px)').matches);
+ui.btnToggleUI.addEventListener('click', togglePanel);
+
+function rewindRide() {
+  appState.ride.u = 0;
+  if (appState.track) updateTelemetryHUD(world.updateCartAndCamera(0));
+}
+
+function togglePlay() {
+  appState.isPlaying = !appState.isPlaying;
+  if (appState.isPlaying && !appState.closeLoop && appState.ride.u >= 0.998) {
+    rewindRide();
+  }
+  ui.btnPlay.textContent = appState.isPlaying ? '⏸' : '▶';
+}
+
+ui.btnPlay.addEventListener('click', togglePlay);
+ui.btnRestart.addEventListener('click', () => {
+  rewindRide();
+  appState.ride.speed = 16.0 * appState.speedMultiplier;
+  if (!appState.isPlaying) togglePlay();
+});
+
+// Sequence Strip Interactive Scrubbing
+let scrubbing = false;
+function scrubToPointer(clientX) {
+  if (!appState.track) return;
+  const rect = ui.ssBarContainer.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(0.9999, (clientX - rect.left) / Math.max(1, rect.width)));
+  appState.ride.u = frac;
+  const sample = world.updateCartAndCamera(appState.ride.u);
+  updateTelemetryHUD(sample);
+}
+
+ui.ssBarContainer.addEventListener('pointerdown', (e) => {
+  scrubbing = true;
+  scrubToPointer(e.clientX);
+});
+window.addEventListener('pointermove', (e) => {
+  if (scrubbing) scrubToPointer(e.clientX);
+});
+window.addEventListener('pointerup', () => { scrubbing = false; });
+
+// Drag & Drop .pdb / .cif anywhere on window
+window.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  ui.dropOverlay.classList.remove('hidden');
+});
+window.addEventListener('dragleave', (e) => {
+  if (e.relatedTarget === null) ui.dropOverlay.classList.add('hidden');
+});
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  ui.dropOverlay.classList.add('hidden');
+  if (e.dataTransfer?.files?.[0]) {
+    handleLocalFile(e.dataTransfer.files[0]);
+  }
+});
+
+// Keyboard Shortcuts
+window.addEventListener('keydown', (e) => {
+  if (sceneryDialog.open || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') {
+    if (e.target.closest('button, a')) return;
+    e.preventDefault();
+    togglePlay();
+  } else if (e.code === 'KeyR') {
+    rewindRide();
+  } else if (e.code === 'KeyH') {
+    togglePanel();
+  } else if (e.key === '1') {
+    setCameraMode('cockpit');
+  } else if (e.key === '2') {
+    setCameraMode('chase');
+  } else if (e.key === '3') {
+    setCameraMode('orbit');
+  } else if (e.key === '4') {
+    setCameraMode('stereo');
+  }
+});
+
+window.addEventListener('resize', () => {
+  if (appState.track) drawSecondaryStructureStrip(appState.track);
+});
+
+// Animation Loop
+let lastTime = performance.now();
+let nextTelemetryTime = 0;
+world.renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+
+  if (appState.track) {
+    let sample;
+    if (appState.isPlaying && !scrubbing) {
+      const { reachedEnd } = stepCoasterPhysics(appState.track, appState.ride, dt, {
+        speedMultiplier: appState.speedMultiplier,
+        physicsMode: appState.physicsMode
+      });
+      if (reachedEnd && !appState.closeLoop) {
+        appState.isPlaying = false;
+        ui.btnPlay.textContent = '▶';
+      }
+      sample = world.updateCartAndCamera(appState.ride.u, dt);
+    } else {
+      sample = world.updateCartAndCamera(appState.ride.u);
+    }
+    if (now >= nextTelemetryTime) {
+      updateTelemetryHUD(sample);
+      nextTelemetryTime = now + 80;
+    }
+
+    audio.update(
+      appState.ride.speed,
+      appState.ride.u * appState.track.totalLength,
+      appState.ride.isOnLift,
+      appState.isPlaying && !scrubbing
+    );
+  }
+
+  world.render(dt);
+});
+
+// Initialize from URL query parameters (?pdb=1EMA&chain=A&speed=1.5&smooth=38&cam=cockpit) if provided!
+(function initFromURL() {
+  const params = new URLSearchParams(window.location.search);
+  const pdbParam = (params.get('pdb') || '1MBN').trim().toUpperCase();
+  const chainParam = params.get('chain') || null;
+  const speedParam = parseFloat(params.get('speed'));
+  const loopParam = parseInt(params.get('loop'), 10);
+  const smoothParam = parseInt(params.get('smooth'), 10);
+  const camParam = params.get('cam');
+  const zoomParam = parseFloat(params.get('zoom'));
+  if (zoomParam >= 0.55 && zoomParam <= 3) world.setRideZoom(zoomParam);
+
+  if (!Number.isNaN(speedParam) && speedParam >= 0.2 && speedParam <= 3.5) {
+    appState.speedMultiplier = speedParam;
+    ui.speedSlider.value = String(speedParam);
+    ui.speedVal.textContent = `${speedParam.toFixed(2)}×`;
+  }
+  if (!Number.isNaN(loopParam) && loopParam >= 0 && loopParam <= 240) {
+    appState.helixLoopScale = loopParam / 100;
+    ui.helixLoopSlider.value = String(loopParam);
+    ui.helixLoopVal.textContent = `${loopParam}%`;
+  }
+  if (!Number.isNaN(smoothParam) && smoothParam >= 0 && smoothParam <= 100) {
+    appState.smoothing = smoothParam / 100;
+    ui.smoothSlider.value = String(smoothParam);
+    ui.smoothVal.textContent = `${smoothParam}%`;
+  }
+  if (['cockpit', 'chase', 'orbit', 'stereo'].includes(camParam)) {
+    setCameraMode(camParam);
+  }
+
+  const physics = params.get('physics');
+  if (physics === 'physics' || physics === 'constant') setPhysicsMode(physics);
+  const closed = params.get('closed');
+  if (closed === '0' || closed === '1') setClosedCircuit(closed === '1');
+  const linkedColor = params.get('color');
+  if ([...ui.colorSelect.options].some(option => option.value === linkedColor)) {
+    ui.colorSelect.value = linkedColor;
+    ui.colorSelect.dispatchEvent(new Event('change'));
+  }
+  for (const [name, control] of [['atoms', ui.chkAtoms], ['chains', ui.chkChains], ['supports', ui.chkSupports]]) {
+    const value = params.get(name);
+    if (value === '0' || value === '1') {
+      control.checked = value === '1';
+      control.dispatchEvent(new Event('change'));
+    }
+  }
+
+  if (params.has('encode')) loadEncodeModel(params.get('encode'), params.get('trajectory'), chainParam);
+  else if (params.has('chromosome')) loadPreset(params.get('chromosome'), chainParam);
+  else fetchRemoteStructure(pdbParam, chainParam);
+})();

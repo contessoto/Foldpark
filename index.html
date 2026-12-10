@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Foldpark — Protein &amp; Chromosome Coasters</title>
+  <meta name="description" content="Ride a protein or a 3D chromosome model. Explore helix loops, chromatin compartments and genomic intervals from the front seat." />
+  <meta name="theme-color" content="#0b1122" />
+  <meta property="og:title" content="Foldpark — Protein &amp; Chromosome Coasters" />
+  <meta property="og:description" content="Turn a protein or chromosome structure into a 3D ride. Pick a structure and share your track." />
+  <link rel="icon" type="image/svg+xml" href="./foldpark.svg" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="hidden">
+    <div class="drop-box">
+      <div class="drop-icon">🧬🎢</div>
+      <div class="drop-title">Drop a protein or chromosome file here</div>
+      <div class="drop-sub">PDB · mmCIF · NDB · CNDB</div>
+    </div>
+  </div>
+
+  <!-- Top Telemetry Bar -->
+  <header id="top-hud">
+    <div class="brand-pill">
+      <img class="brand-logo" src="./foldpark.svg" width="38" height="32" alt="" />
+      <div>
+        <div class="brand-title">Foldpark <span class="badge-vr">VR</span></div>
+        <div id="hud-protein-title" class="brand-subtitle">Loading structure...</div>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="tele-item">
+        <span class="tele-label">SPEED</span>
+        <span id="hud-speed" class="tele-value">—</span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-item">
+        <span class="tele-label">G-FORCE</span>
+        <span id="hud-gforce" class="tele-value">—</span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-item tele-res">
+        <span id="location-label" class="tele-label">CURRENT RESIDUE</span>
+        <span id="hud-residue" class="tele-value">—</span>
+      </div>
+      <span id="hud-ss-badge" class="ss-badge ss-loop">—</span>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-scenery" type="button" class="icon-btn scenery-trigger" aria-haspopup="dialog" aria-controls="scenery-picker">Scenery</button>
+      <button id="btn-share" class="icon-btn" title="Copy a link to this structure and ride settings">🔗 Share</button>
+      <button id="btn-audio" class="icon-btn" title="Toggle Procedural Coaster Sound">🔇 Sound</button>
+      <button id="btn-toggle-ui" aria-controls="control-panel" aria-expanded="true" class="icon-btn" title="Show/Hide Control Panel (Key H)">⚙️ Panel</button>
+    </div>
+  </header>
+  <dialog id="scenery-picker" aria-labelledby="scenery-title">
+    <header class="scenery-heading">
+      <h2 id="scenery-title">Choose scenery</h2>
+      <button id="btn-close-scenery" type="button" aria-label="Close scenery picker">×</button>
+    </header>
+    <div class="scenery-options" id="scenery-options"></div>
+  </dialog>
+  <div id="status-msg" class="status-msg hidden" role="status" aria-live="polite"></div>
+
+  <!-- Left Control Panel -->
+  <aside id="control-panel">
+    <!-- Section 1: Protein Selection -->
+    <section class="panel-section">
+      <div class="section-header">
+        <span>1. Choose a structure</span>
+        <span id="chain-stats" class="mini-stat">—</span>
+      </div>
+
+      <div class="structure-tabs" role="group" aria-label="Structure library">
+        <button type="button" data-library="protein" aria-pressed="true">Proteins</button>
+        <button type="button" data-library="chromosome" aria-pressed="false">Chromosomes</button>
+      </div>
+      <div id="protein-library" class="library-fields">
+      <select id="preset-select" class="select-input" aria-label="Choose a preset protein structure">
+        <option value="1MBN">1MBN — Myoglobin (8 α-Helices + Heme)</option>
+        <option value="1EMA">1EMA — GFP (Fluorescent β-Barrel Mega-Drop)</option>
+        <option value="1UBQ">1UBQ — Ubiquitin (Classic Compact α/β)</option>
+        <option value="1CLL">1CLL — Calmodulin (Helical Bridge + 4 Ca²⁺)</option>
+        <option value="1TIM">1TIM — TIM Barrel (8× α/β Spirals)</option>
+        <option value="1HK0">1HK0 — Human γD-Crystallin (Double Greek-Key β)</option>
+        <option value="1AOI">1AOI — Nucleosome (DNA Superhelix + Histones)</option>
+      </select>
+
+      <div class="fetch-row">
+        <input id="pdb-input" aria-label="PDB or UniProt accession" type="text" class="text-input" placeholder="PDB or UniProt ID (e.g. 4HHB, P69905)" maxlength="14" />
+        <button id="btn-fetch-pdb" class="primary-btn">Load</button>
+      </div>
+
+      </div>
+      <div id="chromosome-library" class="library-fields" hidden>
+        <label class="catalog-label">Collection
+          <select id="chrom-collection" class="select-input">
+            <option value="ndb">Nucleome Data Bank</option>
+            <option value="encode">ENCODE 3D models</option>
+          </select>
+        </label>
+        <div id="ndb-picker" class="library-fields">
+          <label class="catalog-label">Study <select id="ndb-study" class="select-input"></select></label>
+          <label class="catalog-label">Cell type <select id="ndb-cell" class="select-input"></select></label>
+          <label class="catalog-label">Chromosome or region
+            <select id="chromosome-select" class="select-input"></select>
+          </label>
+        </div>
+        <div id="encode-picker" class="library-fields" hidden>
+          <label class="catalog-label">Biosample and model <select id="encode-model" class="select-input"></select></label>
+          <div class="catalog-pair">
+            <label class="catalog-label">Chromosome <select id="encode-chr" class="select-input"></select></label>
+            <label class="catalog-label">Replica <select id="encode-replica" class="select-input"></select></label>
+          </div>
+          <button type="button" class="secondary-btn" id="encode-load" disabled>Ride this model</button>
+          <span id="encode-status" class="chromosome-note" role="status"></span>
+        </div>
+        <div class="chromosome-note">Ride the first available conformation.
+          <a href="https://ndb.rice.edu/Data" target="_blank" rel="noopener">Browse the Nucleome Data Bank ↗</a>
+        </div>
+        <span id="model-note" class="chromosome-note" hidden></span>
+        <a id="model-source" class="model-source" hidden target="_blank" rel="noopener">Model source ↗</a>
+      </div>
+      <div class="file-chain-row">
+        <label class="secondary-btn file-btn">
+          <span id="file-label">Open .pdb / .cif</span>
+          <input id="file-upload" type="file" accept=".pdb,.ent,.cif,.mmcif,.ndb,.cndb" aria-label="Open a local structure" />
+        </label>
+        <select id="chain-select" class="select-input chain-dropdown" aria-label="Choose chain or chromosome"></select>
+      </div>
+
+    </section>
+
+    <!-- Section 2: Speed & Physics Sliders -->
+    <section class="panel-section">
+      <div class="section-header">
+        <span>2. Speed &amp; Track</span>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label-row">
+          <label for="speed-slider">⚡ Cart Speed</label>
+          <span id="speed-val" class="slider-badge">1.00×</span>
+        </div>
+        <input id="speed-slider" type="range" min="0.2" max="3.5" step="0.05" value="1.0" />
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label-row">
+          <label for="helix-loop-slider">🔄 Helix Loop Size (360° Loops)</label>
+          <span id="helix-loop-val" class="slider-badge">145%</span>
+        </div>
+        <input id="helix-loop-slider" type="range" min="0" max="240" step="5" value="145" />
+        <div class="slider-hints">
+          <span>0% Flat</span>
+          <span>100% Atomic</span>
+          <span>145% Coaster</span>
+          <span>240% Mega</span>
+        </div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label-row">
+          <label for="smooth-slider">Track smoothing</label>
+          <span id="smooth-val" class="slider-badge">62%</span>
+        </div>
+        <input id="smooth-slider" type="range" min="0" max="100" step="2" value="62" />
+        <div class="slider-hints"><span>More detail</span><span>Rounder turns</span></div>
+      </div>
+
+      <div class="toggle-grid">
+        <button id="btn-physics-mode" class="chip-btn active" title="Toggle between Real Gravity &amp; Constant Cruise Speed">
+          🎢 Physics: Gravity
+        </button>
+        <button id="btn-close-loop" class="chip-btn active" title="Connect the end of the track to its start with a scenic return arch">
+          🔁 Closed Circuit
+        </button>
+      </div>
+    </section>
+
+    <!-- Section 3: Cameras & VR -->
+    <section class="panel-section">
+      <div class="section-header">
+        <span>3. Camera &amp; Virtual Reality</span>
+      </div>
+
+      <div class="cam-grid">
+        <button class="cam-btn active" data-cam="cockpit">🎢 1st Person (Cart)</button>
+        <button class="cam-btn" data-cam="chase">🎥 3rd Person (Chase)</button>
+        <button class="cam-btn" data-cam="orbit">🌐 Park (Orbit)</button>
+        <button class="cam-btn" data-cam="stereo">🥽 Stereo VR (3D)</button>
+      </div>
+
+      <div class="vr-action-row">
+        <button id="btn-webxr" class="vr-btn">✨ Enter WebXR VR (Headset)</button>
+        <button id="btn-reset-look" class="secondary-btn" title="Restore the default view and zoom (or double-click the scene)">🎯 Reset View</button>
+      </div>
+      <div class="hint-text">Drag to look around. Scroll over the 3D view to zoom in or out.</div>
+    </section>
+
+    <!-- Section 4: Visuals & Export to ChimeraX / VMD / PyMOL -->
+    <section class="panel-section">
+      <div class="section-header">
+        <span id="visual-section-label">4. Visuals &amp; Molecular Export</span>
+      </div>
+
+      <div class="two-col-selects">
+        <div>
+          <label class="tiny-label" for="color-select">Track Coloring</label>
+          <select id="color-select" class="select-input compact">
+            <option value="ss">Secondary structure (α/β)</option>
+            <option value="rainbow">Rainbow (N → C)</option>
+            <option value="hydro">Hydrophobicity</option>
+            <option value="bfactor">B-Factor / pLDDT</option>
+          </select>
+        </div>
+        <div>
+          <label class="tiny-label" for="theme-select">Environment</label>
+          <select id="theme-select" class="select-input compact">
+            <option value="aurora" selected>Aurora Fjord</option>
+            <option value="reef">Twilight Reef</option>
+            <option value="nebula">Nebula Observatory</option>
+            <option value="night">Bioluminescent Night</option>
+            <option value="day">Sunny Theme Park</option>
+            <option value="lab">Clean Lab</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="check-row">
+        <label><input id="chk-atoms" type="checkbox" checked /> <span id="beads-label">Cα Atoms</span></label>
+        <label><input id="chk-chains" type="checkbox" checked /> <span id="chains-label">Other chains</span></label>
+        <label><input id="chk-supports" type="checkbox" checked /> Pillars</label>
+      </div>
+
+      <div class="export-box" id="protein-export">
+        <div class="tiny-label">Export track to a molecular viewer</div>
+        <div class="export-btns">
+          <button id="exp-chimerax" class="exp-btn" title="Download self-contained .py script with 3D BILD rails and coaster_ride command for ChimeraX">ChimeraX (.py)</button>
+          <button id="exp-vmd" class="exp-btn" title="Download .tcl script with 3D rails and ride_coaster proc for VMD">VMD (.tcl)</button>
+          <button id="exp-pymol" class="exp-btn" title="Download .pml script with CGO rails and camera fly-through movie for PyMOL">PyMOL (.pml)</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Bottom Sequence Scrubber & Secondary Structure Map -->
+  <footer id="bottom-scrubber">
+    <button id="btn-play" class="transport-btn" title="Play / Pause (Space)">⏸</button>
+    <button id="btn-restart" class="transport-btn" title="Return to the start of the track (Key R)">⏮</button>
+
+    <div class="scrubber-track-wrap">
+      <div class="scrubber-labels">
+        <span id="lbl-nter">N-ter (1)</span>
+        <span id="protein-legend" class="ss-legend">
+          <span><i class="dot-helix"></i>α-Helix</span>
+          <span><i class="dot-sheet"></i>β-Sheet</span>
+          <span><i class="dot-loop"></i>Loop/Turn</span>
+          <span><i class="dot-lift"></i>C→N Lift</span>
+        </span>
+        <span id="chromatin-legend" class="ss-legend" hidden></span>
+        <span id="lbl-cter">C-ter</span>
+      </div>
+      <div id="ss-bar-container" class="ss-bar-container" title="Click or drag to move along the track">
+        <canvas id="ss-strip-canvas" height="18"></canvas>
+        <div id="scrubber-playhead" class="scrubber-playhead"></div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
