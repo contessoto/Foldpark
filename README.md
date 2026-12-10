@@ -17,8 +17,9 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 - [Try myoglobin (1MBN, chain A)](https://contessotolab.org/foldpark/?pdb=1MBN&chain=A&cam=cockpit&speed=0.5). Protein helices form loops. The track can be colored by secondary structure.
 - [Open the NDB chromosome library](https://contessotolab.org/foldpark/?chromosome). It starts with chromosome 1 from the A549 model of Contessoto et al. (2020).
 - [Ride chromosome 1 in an ENCODE endothelial cell model](https://contessotolab.org/foldpark/?encode=ENCFF218DER&trajectory=replica3_chr1&cam=cockpit&speed=0.5&smooth=90&closed=0). The display follows genomic order and reports the interval when the source provides it. The smoothing slider changes the ride geometry. Source beads show the deposited positions.
-- Choose a PDB accession or open a local PDB, mmCIF, NDB or CNDB file. Press **Space** to pause or resume, **R** to restart, and scroll over the scene to zoom. **Share** copies a link for a catalog model and its settings. Local files stay in the browser.
-- Share Foldpark on a slide or poster with its QR code. [Download PNG](https://contessotolab.org/software/foldpark-qr.png) · [Download SVG](https://contessotolab.org/software/foldpark-qr.svg).
+- Choose a PDB accession or open a local PDB, mmCIF, NDB or CNDB file. Phone rides start at 0.65×. A shared speed setting takes precedence. Press **Space** to pause or resume, **R** to restart, and scroll over the scene to zoom. Local files stay in the browser.
+- To show colleagues a particular protein or chromosome, select the structure, adjust the ride and open **Share**. They can scan its QR code or open the link with the same settings.
+- For a slide or poster that opens the Foldpark home screen, use the permanent application QR. [Download PNG](https://contessotolab.org/software/foldpark-qr.png) · [Download SVG](https://contessotolab.org/software/foldpark-qr.svg).
 
 ## Run locally
 
@@ -30,6 +31,8 @@ npm run dev
 ```
 
 For a static deployment, run `npm run build` and serve the resulting `dist/` directory. ENCODE rides stream the selected conformation from the public source on demand.
+
+Pushing to `main` starts the [publication workflow](https://github.com/contessoto/Foldpark/actions/workflows/pages.yml). After a successful deployment, the lab serves that build at [contessotolab.org/foldpark](https://contessotolab.org/foldpark/).
 
 ## Molecular viewers
 

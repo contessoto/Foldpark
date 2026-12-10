@@ -7,6 +7,7 @@ import { createChromosomeBrowser } from './chromosomeBrowser.js';
 import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
 import { compartmentColor, genomicInterval } from './chromatinStyle.js';
 import { CoasterAudio } from './coasterAudio.js';
+import { openRideShare } from './rideShare.js';
 import {
   generateChimeraXScript,
   generateVMDScript,
@@ -35,6 +36,7 @@ if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
 }
 const world = new CoasterWorld(viewportEl, themeSelect.value);
 const audio = new CoasterAudio();
+const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 const viewByLibrary = {
   protein: { smoothing: document.getElementById('smooth-slider').valueAsNumber / 100, sourceBeads: true },
   chromosome: { smoothing: 0.90, sourceBeads: false }
@@ -48,7 +50,7 @@ const appState = {
   chainId: 'A',
   track: null,
   isPlaying: true,
-  speedMultiplier: 1.0,
+  speedMultiplier: touchFirst ? 0.65 : 1.0,
   helixLoopScale: 1.45,
   smoothing: viewByLibrary.protein.smoothing,
   physicsMode: 'physics', // 'physics' | 'constant'
@@ -97,6 +99,7 @@ const ui = {
   btnShare: document.getElementById('btn-share'),
   btnAudio: document.getElementById('btn-audio'),
   btnToggleUI: document.getElementById('btn-toggle-ui'),
+  btnChromosomePicker: document.getElementById('btn-chromosome-picker'),
   controlPanel: document.getElementById('control-panel'),
   btnPlay: document.getElementById('btn-play'),
   btnRestart: document.getElementById('btn-restart'),
@@ -165,12 +168,16 @@ function beginLoad() {
   return ++latestLoad;
 }
 
-function syncStructureControls() {
-  const chrom = Boolean(appState.structure.isChromosome);
-  const model = appState.encodeRide?.model || (chrom && chromosomeModels[appState.sourceCode]);
+function showLibraryPicker(chrom) {
   document.getElementById('protein-library').hidden = chrom;
   document.getElementById('chromosome-library').hidden = !chrom;
   libraryButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.library === (chrom ? 'chromosome' : 'protein'))));
+}
+
+function syncStructureControls() {
+  const chrom = Boolean(appState.structure.isChromosome);
+  const model = appState.encodeRide?.model || (chrom && chromosomeModels[appState.sourceCode]);
+  showLibraryPicker(chrom);
   const source = document.getElementById('model-source');
   source.hidden = !model;
   const note = document.getElementById('model-note');
@@ -503,15 +510,24 @@ function updateTelemetryHUD(sample) {
 
 // Wire UI Events
 ui.presetSelect.addEventListener('change', (e) => loadPreset(e.target.value));
-libraryButtons.forEach(button => button.addEventListener('click', () => {
-  const chrom = button.dataset.library === 'chromosome';
+function chooseLibrary(chrom) {
+  showLibraryPicker(chrom);
   if (Boolean(appState.structure?.isChromosome) === chrom && appState.structure) {
     beginLoad();
     ui.statusMsg.classList.add('hidden');
     return;
   }
   loadPreset(chrom ? (chromosomeSelect.value || DEFAULT_NDB_MODEL) : (ui.presetSelect.value || '1MBN'));
-}));
+}
+libraryButtons.forEach(button => button.addEventListener('click', () => chooseLibrary(button.dataset.library === 'chromosome')));
+
+ui.btnChromosomePicker.addEventListener('click', () => {
+  setPanelOpen(true);
+  if (document.getElementById('chromosome-library').hidden) chooseLibrary(true);
+  const picker = document.getElementById('encode-picker').hidden ? chromosomeSelect : document.getElementById('encode-chr');
+  picker.focus({ preventScroll: true });
+  picker.scrollIntoView({ block: 'nearest' });
+});
 
 ui.btnFetchPdb.addEventListener('click', () => fetchRemoteStructure(ui.pdbInput.value));
 ui.pdbInput.addEventListener('keydown', (e) => {
@@ -527,10 +543,12 @@ ui.chainSelect.addEventListener('change', (e) => {
   rebuildCoaster(true);
 });
 
-ui.speedSlider.addEventListener('input', (e) => {
-  appState.speedMultiplier = parseFloat(e.target.value);
-  ui.speedVal.textContent = `${appState.speedMultiplier.toFixed(2)}×`;
-});
+function setRideSpeed(multiplier) {
+  appState.speedMultiplier = multiplier;
+  ui.speedSlider.value = String(multiplier);
+  ui.speedVal.textContent = `${multiplier.toFixed(2)}×`;
+}
+ui.speedSlider.addEventListener('input', () => setRideSpeed(ui.speedSlider.valueAsNumber));
 
 // Update the readout while dragging. Rebuild the meshes when the thumb settles
 // or on release so long chromosome tracks keep rendering during the gesture.
@@ -598,8 +616,7 @@ ui.camBtns.forEach(btn => {
 
 ui.btnResetLook.addEventListener('click', () => world.resetView());
 
-// Share button: updates browser URL parameters and copies deep-link to clipboard
-ui.btnShare.addEventListener('click', async () => {
+ui.btnShare.addEventListener('click', () => {
   if (!appState.structure) {
     showStatus('Load a structure before sharing your ride.');
     return;
@@ -610,14 +627,7 @@ ui.btnShare.addEventListener('click', async () => {
   }
   const shareUrl = buildShareableURL();
   window.history.replaceState(null, '', shareUrl);
-  try {
-    await navigator.clipboard.writeText(shareUrl);
-    ui.btnShare.textContent = '✅ Copied!';
-    showStatus('Shareable link copied to clipboard!', false, 3500);
-    setTimeout(() => { ui.btnShare.textContent = '🔗 Share'; }, 2200);
-  } catch (_) {
-    showStatus(`Share link ready in address bar: ${shareUrl}`, false, 5000);
-  }
+  openRideShare(shareUrl, ui.proteinTitle.textContent, appState.sourceCode, appState.encodeRide?.trajectory.id || appState.chainId);
 });
 
 // WebXR Immersive VR Launch (with automatic fallback to Split-Screen Stereo VR if no headset detected)
@@ -739,6 +749,7 @@ ui.btnAudio.addEventListener('click', () => {
 function setPanelOpen(open) {
   ui.controlPanel.classList.toggle('hidden', !open);
   ui.btnToggleUI.setAttribute('aria-expanded', String(open));
+  ui.btnChromosomePicker.hidden = open;
 }
 
 function togglePanel() {
@@ -746,7 +757,7 @@ function togglePanel() {
 }
 
 ui.btnToggleUI.setAttribute('aria-controls', ui.controlPanel.id);
-setPanelOpen(!window.matchMedia('(max-width: 620px)').matches);
+setPanelOpen(!touchFirst && !window.matchMedia('(max-width: 620px)').matches);
 ui.btnToggleUI.addEventListener('click', togglePanel);
 
 function rewindRide() {
@@ -807,7 +818,7 @@ window.addEventListener('drop', (e) => {
 
 // Keyboard Shortcuts
 window.addEventListener('keydown', (e) => {
-  if (sceneryDialog.open || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (document.querySelector('dialog[open]') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.code === 'Space') {
     if (e.target.closest('button, a')) return;
     e.preventDefault();
@@ -875,18 +886,14 @@ world.renderer.setAnimationLoop((now) => {
   const pdbParam = (params.get('pdb') || '1MBN').trim().toUpperCase();
   const chainParam = params.get('chain') || null;
   const library = params.has('chromosome') || params.has('encode') ? 'chromosome' : 'protein';
-  const speedParam = parseFloat(params.get('speed'));
+  const speedParam = Number(params.get('speed'));
   const loopParam = parseInt(params.get('loop'), 10);
   const smoothParam = parseInt(params.get('smooth'), 10);
   const camParam = params.get('cam');
   const zoomParam = parseFloat(params.get('zoom'));
   if (zoomParam >= 0.55 && zoomParam <= 3) world.setRideZoom(zoomParam);
 
-  if (!Number.isNaN(speedParam) && speedParam >= 0.2 && speedParam <= 3.5) {
-    appState.speedMultiplier = speedParam;
-    ui.speedSlider.value = String(speedParam);
-    ui.speedVal.textContent = `${speedParam.toFixed(2)}×`;
-  }
+  setRideSpeed(speedParam >= 0.2 && speedParam <= 3.5 ? speedParam : appState.speedMultiplier);
   if (!Number.isNaN(loopParam) && loopParam >= 0 && loopParam <= 240) {
     appState.helixLoopScale = loopParam / 100;
     ui.helixLoopSlider.value = String(loopParam);

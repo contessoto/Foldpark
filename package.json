@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "hdf5-indexed-reader": "1.0.1",
+    "qrcode-generator": "2.0.4",
     "three": "^0.187.0"
   },
   "devDependencies": {
