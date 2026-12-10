@@ -33,8 +33,6 @@ npm run dev
 
 For a static deployment, run `npm run build` and serve the resulting `dist/` directory. ENCODE rides stream the selected conformation from the public source on demand.
 
-Pushing to `main` starts the [publication workflow](https://github.com/contessoto/Foldpark/actions/workflows/pages.yml). After a successful deployment, the lab serves that build at [contessotolab.org/foldpark](https://contessotolab.org/foldpark/).
-
 ## Molecular viewers
 
 Under **Visuals & Molecular Export**, download the protein and its track as a script for ChimeraX, VMD or PyMOL. The [myoglobin examples](examples/1MBN) include the coordinates and can run offline.
