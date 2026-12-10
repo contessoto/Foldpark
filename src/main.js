@@ -88,6 +88,8 @@ const ui = {
   camBtns: Array.from(document.querySelectorAll('.cam-btn')),
   btnWebXR: document.getElementById('btn-webxr'),
   btnResetLook: document.getElementById('btn-reset-look'),
+  btnMotionLook: document.getElementById('btn-motion-look'),
+  motionPanelSlot: document.getElementById('motion-panel-slot'),
   colorSelect: document.getElementById('color-select'),
   themeSelect,
   chkAtoms: document.getElementById('chk-atoms'),
@@ -616,6 +618,32 @@ ui.camBtns.forEach(btn => {
 
 ui.btnResetLook.addEventListener('click', () => world.resetView());
 
+const motionLook = world.motionLook;
+ui.btnMotionLook.hidden = !(touchFirst || navigator.maxTouchPoints > 0);
+const motionMessages = {
+  waiting: 'Hold your phone comfortably. Waiting for motion data…',
+  active: 'Move your phone or drag to look around. Use Reset View to face forward.',
+  denied: 'Motion permission was denied. You can still drag to look around.',
+  unavailable: 'No motion data is available. Drag to look around, or try Motion look again.',
+};
+motionLook.onChange = state => {
+  ui.btnMotionLook.setAttribute('aria-pressed', String(motionLook.enabled));
+  ui.btnMotionLook.title = motionLook.enabled ? 'Turn off motion look' : 'Look around by moving your phone';
+  if (motionMessages[state]) showStatus(motionMessages[state]);
+};
+ui.btnMotionLook.addEventListener('click', () => {
+  if (motionLook.enabled) {
+    motionLook.stop();
+    showStatus('Motion look off. Drag to look around.');
+  } else if (world.cameraMode === 'orbit') {
+    showStatus('Choose Cart, Chase or Stereo to use motion look. Drag to rotate the park view.');
+  } else if (!motionLook.supported) {
+    showStatus('Motion sensors are unavailable in this browser. Drag to look around.');
+  } else {
+    motionLook.start();
+  }
+});
+
 ui.btnShare.addEventListener('click', () => {
   if (!appState.structure) {
     showStatus('Load a structure before sharing your ride.');
@@ -750,6 +778,10 @@ function setPanelOpen(open) {
   ui.controlPanel.classList.toggle('hidden', !open);
   ui.btnToggleUI.setAttribute('aria-expanded', String(open));
   ui.btnChromosomePicker.hidden = open;
+  if (!ui.btnMotionLook.hidden) {
+    const parent = open ? ui.motionPanelSlot : document.getElementById('top-hud');
+    parent.append(ui.btnMotionLook);
+  }
 }
 
 function togglePanel() {

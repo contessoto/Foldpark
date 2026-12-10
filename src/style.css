@@ -781,6 +781,21 @@ input[type="range"] {
 #encode-status:empty { display: none; }
 
 #btn-chromosome-picker { display: none; }
+#motion-panel-slot:empty, #motion-panel-slot:has(> [hidden]) { display: none; }
+#btn-motion-look {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 44px; padding-inline: 12px;
+}
+#btn-motion-look::before {
+  content: ''; width: 22px; height: 12px; border: 1px solid #a3b1c2; border-radius: 8px;
+  background: radial-gradient(circle at 5px center, #d5dce5 3px, transparent 4px);
+}
+#btn-motion-look[aria-pressed="true"] { color: #b5f1e6; border-color: #77cfbc; }
+#btn-motion-look[aria-pressed="true"]::before {
+  background: radial-gradient(circle at 15px center, #102328 3px, transparent 4px), #83d8c5;
+  border-color: #83d8c5;
+}
+#top-hud > #btn-motion-look { position: absolute; top: calc(100% + 6px); right: 0; }
 @media (hover: none) and (pointer: coarse) {
   #btn-chromosome-picker {
     display: block; position: absolute; top: calc(100% + 6px); left: 0;

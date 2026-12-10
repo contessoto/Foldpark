@@ -3,6 +3,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { buildSeatFrames, sampleSeatFrame } from './rideCamera.js';
+import { MotionLook } from './motionLook.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WORLD_SCALE, sampleTrackAtU } from './coasterMath.js';
 import { compartmentColor, genomicInterval } from './chromatinStyle.js';
@@ -11,6 +12,8 @@ import { installScenery } from './scenery.js';
 
 export const RAIL_HALF_GAUGE = 0.48; // meters from track centerline to left/right rail
 export const SPINE_DEPTH = 0.42;     // meters below centerline for heavy lower spine tube
+
+const DEFAULT_COCKPIT_PITCH = -0.10;
 
 const SS_COLORS = {
   HELIX: new THREE.Color('#ff3d8b'), // α-helix: vibrant magenta-coral
@@ -321,7 +324,10 @@ export class CoasterWorld {
     // Rider Cockpit Look-around state (mouse drag in 1st-person mode)
     this.targetRideZoom = 1;
     this.lookYaw = 0;
-    this.lookPitch = -0.10; // Slight -6 deg downward tilt so cart nose + rails ahead are both in view!
+    this.lookPitch = DEFAULT_COCKPIT_PITCH;
+    this.lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this.touchLook = new THREE.Quaternion();
+    this.motionLook = new MotionLook();
     this._setupCockpitLookEvents();
 
     // Scene groups
@@ -353,6 +359,7 @@ export class CoasterWorld {
     this.seatOrientation = new THREE.Quaternion();
     this.chasePosition = new THREE.Vector3();
     this.chaseOrientation = new THREE.Quaternion();
+    this.chaseViewOrientation = new THREE.Quaternion();
     this.chaseStepPosition = new THREE.Vector3();
     this.chaseStepOrientation = new THREE.Quaternion();
     this.chasePitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.32);
@@ -371,9 +378,13 @@ export class CoasterWorld {
 
     this._buildEnvironment();
     window.addEventListener('resize', () => this.onResize());
-    this.renderer.xr.addEventListener('sessionstart', () => { this.controls.enabled = false; });
+    this.renderer.xr.addEventListener('sessionstart', () => {
+      this.controls.enabled = false;
+      this.motionLook.setSuspended(true);
+    });
     this.renderer.xr.addEventListener('sessionend', () => {
       this.controls.enabled = this.cameraMode === 'orbit';
+      this.motionLook.setSuspended(this.cameraMode === 'orbit');
       this.onResize();
     });
     const panel = document.getElementById('control-panel');
@@ -410,13 +421,13 @@ export class CoasterWorld {
     const dom = this.renderer.domElement;
 
     dom.addEventListener('pointerdown', (e) => {
-      if (this.cameraMode === 'orbit') return;
+      if (this.cameraMode === 'orbit' || this.renderer.xr.isPresenting) return;
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
     });
     window.addEventListener('pointermove', (e) => {
-      if (!dragging || this.cameraMode === 'orbit') return;
+      if (!dragging || this.cameraMode === 'orbit' || this.renderer.xr.isPresenting) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -440,6 +451,7 @@ export class CoasterWorld {
   setCameraMode(mode) {
     this.cameraMode = mode;
     this.controls.enabled = mode === 'orbit' && !this.renderer.xr.isPresenting;
+    this.motionLook.setSuspended(mode === 'orbit' || this.renderer.xr.isPresenting);
   }
 
   setRideZoom(value) {
@@ -450,13 +462,14 @@ export class CoasterWorld {
     if (this.cameraMode === 'orbit') this.frameParkOverview();
     else {
       this.resetCockpitLook();
+      this.motionLook.recenter();
       this.setRideZoom(1);
     }
   }
 
   resetCockpitLook() {
     this.lookYaw = 0;
-    this.lookPitch = -0.10;
+    this.lookPitch = DEFAULT_COCKPIT_PITCH;
   }
 
   setTheme(theme) {
@@ -1092,8 +1105,8 @@ export class CoasterWorld {
         this.xrRig.add(this.rideCamera);
       }
       this.rideCamera.position.set(0, 0, 0);
-      const euler = new THREE.Euler(this.lookPitch, this.lookYaw, 0, 'YXZ');
-      this.rideCamera.quaternion.setFromEuler(euler);
+      this.rideCamera.quaternion.setFromEuler(this.lookEuler.set(this.lookPitch, this.lookYaw, 0, 'YXZ'));
+      this.rideCamera.quaternion.multiply(this.motionLook.rotation);
     } else if (this.cameraMode === 'chase') {
       if (this.rideCamera.parent !== this.scene) {
         this.scene.add(this.rideCamera);
@@ -1105,7 +1118,7 @@ export class CoasterWorld {
       this.chaseOrientation.copy(this.seatOrientation).multiply(this.chasePitch);
       if (this.lastRideMode !== 'chase' || (dt <= 0 && u !== this.lastRideU)) {
         this.rideCamera.position.copy(this.chasePosition);
-        this.rideCamera.quaternion.copy(this.chaseOrientation);
+        this.chaseViewOrientation.copy(this.chaseOrientation);
       } else if (dt > 0) {
         // Integrate exponential damping over the movement of the target during this frame.
         const elapsed = dt / 0.12;
@@ -1114,8 +1127,10 @@ export class CoasterWorld {
         this.chaseStepPosition.lerp(this.chasePosition, fraction);
         this.chaseStepOrientation.slerp(this.chaseOrientation, fraction);
         this.rideCamera.position.lerp(this.chaseStepPosition, gain);
-        this.rideCamera.quaternion.slerp(this.chaseStepOrientation, gain);
+        this.chaseViewOrientation.slerp(this.chaseStepOrientation, gain);
       }
+      this.touchLook.setFromEuler(this.lookEuler.set(this.lookPitch - DEFAULT_COCKPIT_PITCH, this.lookYaw, 0, 'YXZ'));
+      this.rideCamera.quaternion.copy(this.chaseViewOrientation).multiply(this.touchLook).multiply(this.motionLook.rotation);
     }
 
     this.lastRideMode = this.cameraMode;
