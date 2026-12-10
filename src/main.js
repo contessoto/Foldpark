@@ -7,7 +7,9 @@ import { createChromosomeBrowser } from './chromosomeBrowser.js';
 import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
 import { compartmentColor, genomicInterval } from './chromatinStyle.js';
 import { CoasterAudio } from './coasterAudio.js';
+import { createRideCapture } from './rideCapture.js';
 import { openRideShare } from './rideShare.js';
+import { createContactMap } from './contactMap.js';
 import {
   generateChimeraXScript,
   generateVMDScript,
@@ -38,6 +40,7 @@ if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
 const world = new CoasterWorld(viewportEl, themeSelect.value);
 const audio = new CoasterAudio();
 const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+const compactRideScreen = window.matchMedia('(max-width: 1280px)');
 const viewByLibrary = {
   protein: { smoothing: document.getElementById('smooth-slider').valueAsNumber / 100, sourceBeads: true },
   chromosome: { smoothing: 0.90, sourceBeads: false }
@@ -114,6 +117,8 @@ const ui = {
   dropOverlay: document.getElementById('drop-overlay')
 };
 
+const contactMap = createContactMap(() => setPanelOpen(false));
+
 function showStatus(msg, isError = false, autoHideMs = 4200) {
   clearTimeout(showStatus._timer);
   ui.statusMsg.textContent = msg;
@@ -151,6 +156,8 @@ function buildShareableURL() {
   url.searchParams.set('atoms', ui.chkAtoms.checked ? '1' : '0');
   url.searchParams.set('chains', ui.chkChains.checked ? '1' : '0');
   url.searchParams.set('supports', ui.chkSupports.checked ? '1' : '0');
+  if (contactMap.enabled) url.searchParams.set('contacts', '1');
+  else url.searchParams.delete('contacts');
   return url.toString();
 }
 
@@ -293,6 +300,7 @@ function rebuildCoaster(resetPosition = false) {
   world.rebuildSceneForTrack(appState.structure, appState.track);
 
   const ch = appState.track.chain;
+  contactMap.setChain(ch);
   ui.chainStats.textContent = `${ch.length} ${ch.isChromosome ? 'beads' : ch.isNucleic ? 'nt' : 'aa'} • ${Math.round(appState.track.totalLength)} m`;
 
   const firstRes = ch.residues[0];
@@ -473,6 +481,7 @@ async function handleLocalFile(file) {
 
 function updateTelemetryHUD(sample) {
   if (!sample) return;
+  contactMap.setPosition(sample.meta.isLift ? -1 : sample.meta.resIdx);
   const kmh = Math.round(appState.ride.speed * 3.6);
   ui.hudSpeed.textContent = `${kmh} km/h`;
   ui.hudGForce.textContent = `${appState.ride.gForce.toFixed(1)} G`;
@@ -605,16 +614,19 @@ ui.btnCloseLoop.addEventListener('click', () => {
   rebuildCoaster(false);
 });
 
-function setCameraMode(mode) {
+function setCameraMode(mode, { fromControl = false } = {}) {
   world.setCameraMode(mode);
   ui.camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
   if (mode === 'orbit') {
     world.frameParkOverview();
+  } else if (mode === 'cockpit' && fromControl && compactRideScreen.matches && !ui.controlPanel.classList.contains('hidden')) {
+    setPanelOpen(false);
+    ui.btnToggleUI.focus({ preventScroll: true });
   }
 }
 
 ui.camBtns.forEach(btn => {
-  btn.addEventListener('click', () => setCameraMode(btn.dataset.cam));
+  btn.addEventListener('click', () => setCameraMode(btn.dataset.cam, { fromControl: true }));
 });
 
 ui.btnResetLook.addEventListener('click', () => world.resetView());
@@ -790,7 +802,6 @@ function togglePanel() {
 }
 
 ui.btnToggleUI.setAttribute('aria-controls', ui.controlPanel.id);
-setPanelOpen(!touchFirst && !window.matchMedia('(max-width: 620px)').matches);
 ui.btnToggleUI.addEventListener('click', togglePanel);
 
 function rewindRide() {
@@ -861,7 +872,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyH') {
     togglePanel();
   } else if (e.key === '1') {
-    setCameraMode('cockpit');
+    setCameraMode('cockpit', { fromControl: true });
   } else if (e.key === '2') {
     setCameraMode('chase');
   } else if (e.key === '3') {
@@ -876,11 +887,16 @@ window.addEventListener('resize', () => {
 });
 
 // Animation Loop
+const renderClip = createRideCapture(world, appState);
 let lastTime = performance.now();
 let nextTelemetryTime = 0;
 world.renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
+  if (renderClip(now, dt)) {
+    audio.update(0, 0, false, false);
+    return;
+  }
 
   if (appState.track) {
     let sample;
@@ -940,6 +956,12 @@ world.renderer.setAnimationLoop((now) => {
   }
   if (['cockpit', 'chase', 'orbit', 'stereo'].includes(camParam)) {
     setCameraMode(camParam);
+  }
+  const compactCockpit = world.cameraMode === 'cockpit' && compactRideScreen.matches;
+  setPanelOpen(!touchFirst && !window.matchMedia('(max-width: 620px)').matches && !compactCockpit);
+  if (params.get('contacts') === '1') {
+    setPanelOpen(false);
+    contactMap.setOpen(true);
   }
 
   const physics = params.get('physics');

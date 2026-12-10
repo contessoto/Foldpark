@@ -504,7 +504,15 @@ export class CoasterWorld {
       return;
     }
 
-    if (this.theme === 'day') {
+    if (this.theme === 'black') {
+      this.scene.background = new THREE.Color(0x000000);
+      this.scene.fog = null;
+      const fill = new THREE.HemisphereLight('#ffffff', '#9aa9b8', 1.45);
+      const key = new THREE.DirectionalLight('#ffffff', 1.9);
+      key.position.set(70, 100, 65);
+      this.envGroup.add(fill, key);
+      this.headlight.intensity = 16;
+    } else if (this.theme === 'day') {
       this.scene.background = new THREE.Color('#7dd3fc');
       this.scene.fog = new THREE.FogExp2('#bae6fd', 0.0018);
 

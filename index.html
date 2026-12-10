@@ -222,6 +222,15 @@
         <button id="btn-reset-look" class="secondary-btn" title="Restore the default view and zoom (or double-click the scene)">🎯 Reset View</button>
       </div>
       <div class="hint-text">Drag to look around. Scroll over the 3D view to zoom in or out.</div>
+      <div class="capture-controls">
+        <div class="vr-action-row">
+          <button class="secondary-btn" type="button" id="capture-png">Save PNG</button>
+          <button class="secondary-btn" type="button" id="capture-clip" aria-describedby="capture-note">Record Clip</button>
+        </div>
+        <p id="capture-note" class="hint-text">Record a silent 12-second lap in this camera view, or travel end to end on an open track.</p>
+        <p id="capture-feedback" class="hint-text" role="status"></p>
+        <a id="capture-download" download hidden></a>
+      </div>
     </section>
 
     <!-- Section 4: Visuals & Export to ChimeraX / VMD / PyMOL -->
@@ -231,32 +240,32 @@
       </div>
 
       <div class="two-col-selects">
-        <div>
-          <label class="tiny-label" for="color-select">Track Coloring</label>
-          <select id="color-select" class="select-input compact">
-            <option value="ss">Secondary structure (α/β)</option>
-            <option value="rainbow">Rainbow (N → C)</option>
-            <option value="hydro">Hydrophobicity</option>
-            <option value="bfactor">B-Factor / pLDDT</option>
-          </select>
-        </div>
-        <div>
-          <label class="tiny-label" for="theme-select">Environment</label>
-          <select id="theme-select" class="select-input compact">
-            <option value="aurora" selected>Aurora Fjord</option>
-            <option value="reef">Twilight Reef</option>
-            <option value="nebula">Nebula Observatory</option>
-            <option value="night">Bioluminescent Night</option>
-            <option value="day">Sunny Theme Park</option>
-            <option value="lab">Clean Lab</option>
-          </select>
-        </div>
+        <label class="tiny-label" for="color-select">Track Coloring</label>
+        <select id="color-select" class="select-input compact">
+          <option value="ss">Secondary structure (α/β)</option>
+          <option value="rainbow">Rainbow (N → C)</option>
+          <option value="hydro">Hydrophobicity</option>
+          <option value="bfactor">B-Factor / pLDDT</option>
+        </select>
+        <label class="tiny-label" for="theme-select">Environment</label>
+        <select id="theme-select" class="select-input compact">
+          <option value="aurora" selected>Aurora Fjord</option>
+          <option value="reef">Twilight Reef</option>
+          <option value="nebula">Nebula Observatory</option>
+          <option value="night">Bioluminescent Night</option>
+          <option value="black">Black studio</option>
+          <option value="day">Sunny Theme Park</option>
+          <option value="lab">Clean Lab</option>
+        </select>
       </div>
 
       <div class="check-row">
         <label><input id="chk-atoms" type="checkbox" checked /> <span id="beads-label">Cα Atoms</span></label>
         <label><input id="chk-chains" type="checkbox" checked /> <span id="chains-label">Other chains</span></label>
         <label><input id="chk-supports" type="checkbox" checked /> Pillars</label>
+      </div>
+      <div class="check-row">
+        <label><input id="toggle-contact-map" type="checkbox" aria-controls="contact-map" /> Contact map</label>
       </div>
 
       <div class="export-box" id="protein-export">
@@ -275,6 +284,32 @@
       <p>Built with Gemini 4 Carbon High and Codex Astra.</p>
     </footer>
   </aside>
+  <section id="contact-map" aria-labelledby="contact-heading" hidden>
+    <header><h2 id="contact-heading">Contact map</h2><button id="close-contact-map" type="button" aria-label="Close contact map">×</button></header>
+    <div id="contact-content">
+      <div id="contact-plot" hidden>
+        <canvas id="contact-base" role="img" aria-describedby="contact-current contact-rule contact-scale"></canvas>
+        <canvas id="contact-overlay" width="512" height="512" aria-hidden="true"></canvas>
+      </div>
+      <div>
+        <p id="contact-current"></p>
+        <p id="contact-rule"><span id="contact-threshold"></span> · <span class="contact-gap">|i − j| ≥ 4</span></p>
+        <p id="contact-scale"></p>
+        <details>
+          <summary>Map key</summary>
+          <p><span class="cursor-key">● Position</span> · <span class="partner-key">■ Contact partners</span></p>
+          <p id="contact-description"></p>
+          <p>Both axes follow chain order, increasing right and down. Teal bins contain at least one contact. Pink marks the current position’s partners.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="capture-progress" aria-labelledby="capture-progress-title">
+    <h2 id="capture-progress-title">Recording a 12-second clip</h2>
+    <progress id="capture-meter" max="1" aria-label="Recording progress"></progress>
+    <button class="secondary-btn" type="button" id="cancel-capture" autofocus>Cancel recording</button>
+  </dialog>
 
   <!-- Bottom Sequence Scrubber & Secondary Structure Map -->
   <footer id="bottom-scrubber">

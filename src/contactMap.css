@@ -1,0 +1,34 @@
+#contact-map {
+  position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: 78px; z-index: 17;
+  width: clamp(210px, 21vw, 274px); max-height: calc(100dvh - 158px); overflow: auto;
+  border: 1px solid #496072; border-radius: 12px; padding: 10px 12px;
+  color: #eff7fa; background: rgba(10, 21, 35, .97); box-shadow: 0 8px 26px #0006;
+  font-size: 11px; line-height: 1.4;
+}
+#contact-map[hidden], #contact-plot[hidden] { display: none; }
+#contact-map header { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#contact-map h2 { font-size: 15px; line-height: 1.2; letter-spacing: -.02em; }
+#close-contact-map {
+  flex: none; padding: 0; width: 28px; height: 28px; border-radius: 50%; line-height: 1;
+  color: #eaf4f7; background: #1c3041; border: 1px solid #486174; font-size: 18px; cursor: pointer;
+}
+#contact-plot { position: relative; aspect-ratio: 1; margin: 5px 0 6px; border: 1px solid #486174; }
+#contact-plot canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+#contact-base { image-rendering: pixelated; }
+#contact-current { color: #ffe1a0; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+#contact-rule, #contact-scale { color: #bdcdd5; }
+#contact-map .contact-gap { white-space: nowrap; }
+#contact-map details { margin-top: 4px; color: #c2d4de; }
+#contact-map summary { color: #a5e1e9; cursor: pointer; width: fit-content; }
+#contact-map summary:focus-visible, #close-contact-map:focus-visible { outline: 2px solid #a2f0e5; }
+#contact-map details p { margin-top: 4px; }
+#contact-map .partner-key { color: #ff9bc3; }
+#contact-map .cursor-key { color: #ffe1a0; }
+@media (max-width: 680px) {
+  #contact-map { width: min(210px, 60vw); right: max(8px, env(safe-area-inset-right)); padding: 8px; }
+  #control-panel:not(.hidden) ~ #contact-map { visibility: hidden; }
+}
+@media (max-height: 550px) and (min-width: 500px) {
+  #contact-map { width: min(320px, 42vw); }
+  #contact-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
+}
