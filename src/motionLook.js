@@ -8,6 +8,7 @@ export class MotionLook {
     this.enabled = false;
     this.onChange = null;
     this.rotation = new Quaternion();
+    this.devicePose = new Quaternion();
     this.pose = new Quaternion();
     this.reference = new Quaternion();
     this.screenRotation = new Quaternion();
@@ -18,6 +19,9 @@ export class MotionLook {
     this.hasHeading = null;
     this.handleReading = event => this.read(event);
     this.handleVisibility = () => this.syncListening();
+    this.handleScreenChange = () => {
+      if (this.state === 'active') this.rotation.multiplyQuaternions(this.reference, this.updateScreenPose()).normalize();
+    };
   }
 
   get supported() {
@@ -81,6 +85,8 @@ export class MotionLook {
   detachReadings() {
     window.clearTimeout(this.timer);
     window.removeEventListener('deviceorientation', this.handleReading);
+    window.screen.orientation?.removeEventListener?.('change', this.handleScreenChange);
+    window.removeEventListener('orientationchange', this.handleScreenChange);
     this.hasHeading = null;
     this.rotation.identity();
   }
@@ -99,6 +105,8 @@ export class MotionLook {
     } else if (this.state !== 'active' && this.state !== 'waiting') {
       this.detachReadings();
       window.addEventListener('deviceorientation', this.handleReading);
+      window.screen.orientation?.addEventListener?.('change', this.handleScreenChange);
+      window.addEventListener('orientationchange', this.handleScreenChange);
       this.timer = window.setTimeout(() => this.finish('unavailable'), 6000);
       this.setState('waiting');
     }
@@ -106,18 +114,24 @@ export class MotionLook {
 
   recenter() {
     this.rotation.identity();
-    if (this.state === 'active') this.reference.copy(this.pose).invert();
+    if (this.state === 'active') this.reference.copy(this.updateScreenPose()).invert();
+  }
+
+  updateScreenPose() {
+    const angle = window.screen.orientation?.angle ?? window.orientation ?? 0;
+    this.screenRotation.setFromAxisAngle(screenNormal, -MathUtils.degToRad(angle));
+    return this.pose.copy(this.devicePose).multiply(this.screenRotation);
   }
 
   read({ alpha, beta, gamma }) {
     if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return;
     const hasHeading = Number.isFinite(alpha);
-    const screenAngle = window.screen.orientation?.angle ?? window.orientation ?? 0;
     const rad = MathUtils.degToRad;
     // Device coordinates use intrinsic Z-X-Y rotations. Rotate about the screen
     // normal to express the camera axes in the current display orientation.
     this.euler.set(rad(beta), rad(gamma), hasHeading ? rad(alpha) : 0, 'ZXY');
-    this.pose.setFromEuler(this.euler).multiply(this.screenRotation.setFromAxisAngle(screenNormal, -rad(screenAngle)));
+    this.devicePose.setFromEuler(this.euler);
+    this.updateScreenPose();
     if (this.hasHeading !== hasHeading) {
       // An arriving compass heading can change the sensor frame. In contrast,
       // keep the same reference as the screen turns so the physical roll and
