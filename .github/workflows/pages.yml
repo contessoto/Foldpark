@@ -40,9 +40,15 @@ jobs:
               raise ValueError("Expected one <head> in the built entry point")
           revision = os.environ["GITHUB_SHA"]
           html = html.replace("<head>", f'<head>\n  <meta name="foldpark-revision" content="{revision}">')
-          index.write_text(html)
-          # The lab serves both /foldpark and /foldpark/. Keep asset paths under /foldpark/ for either URL.
-          (dist / "lab.html").write_text(html.replace("<head>", '<head>\n  <base href="/foldpark/">'))
+          head = Path("tools/pages-head.html").read_text()
+          (dist / "lab.html").write_text(html.replace("<head>", '<head>\n  <base href="/foldpark/">\n' + head))
+          # GitHub Pages is the build origin. Send visitors to the lab before loading the ride.
+          index.write_text(f'''<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><title>Foldpark</title>
+          <meta name="foldpark-revision" content="{revision}">
+          {head}
+          </head><body><a href="https://contessotolab.org/foldpark/">Open Foldpark at Contessoto Lab</a></body></html>
+          ''')
           PY
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -56,7 +62,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://contessotolab.org/foldpark/
     steps:
       - name: Deploy
         id: deployment

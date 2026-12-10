@@ -1,0 +1,22 @@
+<link rel="canonical" href="https://contessotolab.org/foldpark/">
+<script>
+  (() => {
+    const official = new URL(document.querySelector('link[rel="canonical"]').href);
+    const ride = location.search + location.hash;
+    if (location.hostname === 'contessoto.github.io') {
+      location.replace(official.href + ride);
+      return;
+    }
+    if (location.origin !== official.origin) return;
+    if (location.pathname !== official.pathname) {
+      history.replaceState(history.state, '', official.pathname + ride);
+    }
+
+    // Report one page for all rides. Keep the chosen structure and settings in the browser.
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    window.va('beforeSend', event => ({ ...event, url: official.href }));
+    const analytics = document.createElement('script');
+    analytics.src = '/_vercel/insights/script.js';
+    document.head.append(analytics);
+  })();
+</script>
