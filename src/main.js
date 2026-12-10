@@ -30,6 +30,7 @@ const PRESET_IDS = new Set(Object.keys(PRESET_DESCRIPTIONS));
 
 const viewportEl = document.getElementById('viewport');
 const themeSelect = document.getElementById('theme-select');
+const speedSlider = document.getElementById('speed-slider');
 const linkedTheme = new URLSearchParams(location.search).get('theme');
 if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
   themeSelect.value = linkedTheme;
@@ -50,7 +51,7 @@ const appState = {
   chainId: 'A',
   track: null,
   isPlaying: true,
-  speedMultiplier: touchFirst ? 0.65 : 1.0,
+  speedMultiplier: Number(speedSlider.defaultValue),
   helixLoopScale: 1.45,
   smoothing: viewByLibrary.protein.smoothing,
   physicsMode: 'physics', // 'physics' | 'constant'
@@ -77,7 +78,7 @@ const ui = {
   fileUpload: document.getElementById('file-upload'),
   chainSelect: document.getElementById('chain-select'),
   statusMsg: document.getElementById('status-msg'),
-  speedSlider: document.getElementById('speed-slider'),
+  speedSlider,
   speedVal: document.getElementById('speed-val'),
   helixLoopSlider: document.getElementById('helix-loop-slider'),
   helixLoopVal: document.getElementById('helix-loop-val'),
