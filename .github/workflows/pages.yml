@@ -1,0 +1,63 @@
+name: Publish Foldpark
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: foldpark-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Prepare the lab's /foldpark entry point
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          dist = Path("dist")
+          index = dist / "index.html"
+          html = index.read_text()
+          if html.count("<head>") != 1:
+              raise ValueError("Expected one <head> in the built entry point")
+          revision = os.environ["GITHUB_SHA"]
+          html = html.replace("<head>", f'<head>\n  <meta name="foldpark-revision" content="{revision}">')
+          index.write_text(html)
+          # The lab serves both /foldpark and /foldpark/. Keep asset paths under /foldpark/ for either URL.
+          (dist / "lab.html").write_text(html.replace("<head>", '<head>\n  <base href="/foldpark/">'))
+          PY
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
