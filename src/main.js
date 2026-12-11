@@ -803,6 +803,11 @@ function togglePanel() {
 
 ui.btnToggleUI.setAttribute('aria-controls', ui.controlPanel.id);
 ui.btnToggleUI.addEventListener('click', togglePanel);
+world.renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.isPrimary && event.button === 0 && !ui.controlPanel.classList.contains('hidden')) {
+    setPanelOpen(false);
+  }
+});
 
 function rewindRide() {
   appState.ride.u = 0;
