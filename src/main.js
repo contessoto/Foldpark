@@ -1,3 +1,4 @@
+import { createStation } from './boarding.js';
 import { parseStructureText, getResidueFullName } from './pdbParser.js';
 import { buildCoasterTrack, sampleTrackAtU, stepCoasterPhysics } from './coasterMath.js';
 import { CoasterWorld } from './coasterScene.js';
@@ -53,7 +54,8 @@ const appState = {
   encodeRide: null,
   chainId: 'A',
   track: null,
-  isPlaying: true,
+  isPlaying: false,
+  rideView: 'cockpit',
   speedMultiplier: Number(speedSlider.defaultValue),
   helixLoopScale: 1.45,
   smoothing: viewByLibrary.protein.smoothing,
@@ -124,6 +126,7 @@ function showStatus(msg, isError = false, autoHideMs = 4200) {
   ui.statusMsg.textContent = msg;
   ui.statusMsg.classList.toggle('error', isError);
   ui.statusMsg.classList.remove('hidden');
+  if (isError && appState.track) document.getElementById('board-ride').disabled = false;
   if (autoHideMs > 0) {
     showStatus._timer = setTimeout(() => {
       ui.statusMsg.classList.add('hidden');
@@ -144,9 +147,10 @@ function buildShareableURL() {
   url.searchParams.set('speed', appState.speedMultiplier.toFixed(2));
   url.searchParams.set('loop', String(Math.round(appState.helixLoopScale * 100)));
   url.searchParams.set('smooth', String(Math.round(appState.smoothing * 100)));
-  url.searchParams.set('cam', world.cameraMode);
+  url.searchParams.set('cam', appState.rideView);
+  url.searchParams.set('cart', world.cart.id);
   url.searchParams.delete('zoom');
-  if (world.cameraMode !== 'orbit' && world.targetRideZoom !== 1) {
+  if (appState.rideView !== 'orbit' && world.targetRideZoom !== 1) {
     url.searchParams.set('zoom', world.targetRideZoom.toFixed(3));
   }
   url.searchParams.set('physics', appState.physicsMode);
@@ -168,6 +172,7 @@ const colorMap = { HELIX: '#ff3d8b', SHEET: '#ffb703', LOOP: '#22d3ee', DNA: '#a
 let encodeController;
 const browser = createChromosomeBrowser(loadPreset, loadEncodeModel, () => {
   beginLoad();
+  document.getElementById('board-ride').disabled = !appState.track;
   ui.statusMsg.classList.add('hidden');
 });
 
@@ -175,6 +180,7 @@ function beginLoad() {
   encodeController?.abort();
   encodeController = null;
   browser.cancelPending();
+  document.getElementById('board-ride').disabled = true;
   return ++latestLoad;
 }
 
@@ -188,6 +194,7 @@ function syncStructureControls() {
   const chrom = Boolean(appState.structure.isChromosome);
   const model = appState.encodeRide?.model || (chrom && chromosomeModels[appState.sourceCode]);
   showLibraryPicker(chrom);
+  ui.btnChromosomePicker.hidden = !chrom || !ui.controlPanel.classList.contains('hidden');
   const source = document.getElementById('model-source');
   source.hidden = !model;
   const note = document.getElementById('model-note');
@@ -315,6 +322,8 @@ function rebuildCoaster(resetPosition = false) {
   }
 
   drawSecondaryStructureStrip(appState.track);
+  station.sync();
+  if (world.boarding && !resetPosition) world.frameParkOverview();
 
   if (resetPosition) {
     appState.ride.u = 0.0;
@@ -526,6 +535,7 @@ function chooseLibrary(chrom) {
   showLibraryPicker(chrom);
   if (Boolean(appState.structure?.isChromosome) === chrom && appState.structure) {
     beginLoad();
+    station.sync();
     ui.statusMsg.classList.add('hidden');
     return;
   }
@@ -558,6 +568,7 @@ ui.chainSelect.addEventListener('change', (e) => {
 function setRideSpeed(multiplier) {
   appState.speedMultiplier = multiplier;
   ui.speedSlider.value = String(multiplier);
+  station.syncSpeed();
   ui.speedVal.textContent = `${multiplier.toFixed(2)}×`;
 }
 ui.speedSlider.addEventListener('input', () => setRideSpeed(ui.speedSlider.valueAsNumber));
@@ -615,8 +626,10 @@ ui.btnCloseLoop.addEventListener('click', () => {
 });
 
 function setCameraMode(mode, { fromControl = false } = {}) {
-  world.setCameraMode(mode);
+  appState.rideView = mode;
   ui.camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
+  if (world.boarding) return;
+  world.setCameraMode(mode);
   if (mode === 'orbit') {
     world.frameParkOverview();
   } else if (mode === 'cockpit' && fromControl && compactRideScreen.matches && !ui.controlPanel.classList.contains('hidden')) {
@@ -685,6 +698,7 @@ ui.btnWebXR.addEventListener('click', async () => {
     }
   }
   setCameraMode('stereo');
+  if (world.boarding) boardRide();
   showStatus('Immersive VR is unavailable. Switched to split-screen stereo.', false, 5000);
 });
 
@@ -784,13 +798,15 @@ ui.expPyMOL.addEventListener('click', () => {
 ui.btnAudio.addEventListener('click', () => {
   const on = audio.toggle();
   ui.btnAudio.classList.toggle('active', on);
-  ui.btnAudio.textContent = on ? '🔊 Sound' : '🔇 Sound';
+  ui.btnAudio.setAttribute('aria-pressed', String(on));
+  ui.btnAudio.title = on ? 'Turn sound off' : 'Turn sound on';
 });
 
 function setPanelOpen(open) {
+  document.body.classList.toggle('panel-open', open);
   ui.controlPanel.classList.toggle('hidden', !open);
   ui.btnToggleUI.setAttribute('aria-expanded', String(open));
-  ui.btnChromosomePicker.hidden = open;
+  ui.btnChromosomePicker.hidden = open || !appState.structure?.isChromosome;
   if (!ui.btnMotionLook.hidden) {
     const parent = open ? ui.motionPanelSlot : document.getElementById('top-hud');
     parent.append(ui.btnMotionLook);
@@ -814,7 +830,38 @@ function rewindRide() {
   if (appState.track) updateTelemetryHUD(world.updateCartAndCamera(0));
 }
 
+function boardRide() {
+  if (!appState.track || !world.boarding || document.getElementById('board-ride').disabled) return;
+  setPanelOpen(false);
+  document.body.classList.remove('boarding');
+  world.setBoarding(false);
+  setCameraMode(appState.rideView);
+  drawSecondaryStructureStrip(appState.track);
+  appState.ride.speed = 16 * appState.speedMultiplier;
+  world.resetCockpitLook();
+  rewindRide();
+  togglePlay();
+}
+
+function exitRide() {
+  if (world.boarding || world.renderer.xr.isPresenting) return;
+  if (appState.isPlaying) togglePlay();
+  audio.update(0, 0, false, false);
+  setPanelOpen(false);
+  document.body.classList.add('boarding');
+  world.setBoarding(true);
+  rewindRide();
+}
+
+const station = createStation({
+  world, state: appState, load: loadPreset, chooseLibrary, board: boardRide, exit: exitRide,
+  setSpeed: setRideSpeed, settings: setPanelOpen, colors: colorMap, showStatus
+});
+world.setBoarding(true);
+world.renderer.xr.addEventListener('sessionstart', boardRide);
+
 function togglePlay() {
+  if (world.boarding) return boardRide();
   appState.isPlaying = !appState.isPlaying;
   if (appState.isPlaying && !appState.closeLoop && appState.ride.u >= 0.998) {
     rewindRide();
@@ -868,7 +915,10 @@ window.addEventListener('drop', (e) => {
 // Keyboard Shortcuts
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-  if (e.code === 'Space') {
+  if (e.code === 'Escape') {
+    if (!ui.controlPanel.classList.contains('hidden')) setPanelOpen(false);
+    else exitRide();
+  } else if (e.code === 'Space') {
     if (e.target.closest('button, a')) return;
     e.preventDefault();
     togglePlay();
@@ -900,6 +950,11 @@ world.renderer.setAnimationLoop((now) => {
   lastTime = now;
   if (renderClip(now, dt)) {
     audio.update(0, 0, false, false);
+    return;
+  }
+
+  if (world.boarding) {
+    world.render(dt);
     return;
   }
 
@@ -962,8 +1017,7 @@ world.renderer.setAnimationLoop((now) => {
   if (['cockpit', 'chase', 'orbit', 'stereo'].includes(camParam)) {
     setCameraMode(camParam);
   }
-  const compactCockpit = world.cameraMode === 'cockpit' && compactRideScreen.matches;
-  setPanelOpen(!touchFirst && !window.matchMedia('(max-width: 620px)').matches && !compactCockpit);
+  setPanelOpen(false);
   if (params.get('contacts') === '1') {
     setPanelOpen(false);
     contactMap.setOpen(true);

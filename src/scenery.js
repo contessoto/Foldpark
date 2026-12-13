@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { installCellularDrift } from './cellularDrift.js';
 
 const presets = {
   aurora: { fog: '#608295', ambient: '#cce8f0', under: '#536679', key: '#e2edff', headlight: 25 },
@@ -171,6 +172,7 @@ function sceneryBatch(theme) {
 }
 
 export function installScenery(theme, scene, group, headlight) {
+  if (theme === 'cellular') return installCellularDrift(scene, group, headlight, seededRandom(6385));
   const preset = presets[theme];
   if (!preset) return null;
   scene.background = new THREE.Color(preset.fog);

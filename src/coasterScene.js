@@ -1,3 +1,4 @@
+import { CARTS, createCartMesh } from './rideVehicles.js';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -164,128 +165,6 @@ function makeTextBannerSprite(titleText, subText, accentHex = '#22d3ee') {
   return sprite;
 }
 
-function createCartMesh(isLeadCar = true) {
-  const group = new THREE.Group();
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: isLeadCar ? '#0ea5e9' : '#6366f1',
-    metalness: 0.65,
-    roughness: 0.22
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: '#f8fafc',
-    metalness: 0.5,
-    roughness: 0.3
-  });
-  const darkMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    metalness: 0.4,
-    roughness: 0.65
-  });
-  const glowMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-  const tailMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-
-  // Local cart convention:
-  // +Z = forward (along track tangent), +Y = up (track normal), +X = left/right (binormal)
-  // Wait: let's set basis Matrix4(binormal, normal, tangent) -> X = binormal (right), Y = normal (up), Z = tangent (forward)!
-  // Check handedness: binormal = tangent x normal => normal x tangent = -binormal, wait:
-  // If Z = tangent, Y = normal, then X = Y x Z = normal x tangent = -(tangent x normal) = -binormal!
-  // Let's use X = rightVec = tangent x normal (= binormal): wait:
-  // Right-handed check: if forward = +Z (0,0,1) and up = +Y (0,1,0), then +Y x +Z = (1, 0, 0) = +X (which points LEFT if looking down +Z!).
-  // Standard Three.js Object3D looks down -Z, where +X is right, +Y is up, -Z is forward: (+X) x (+Y) = +Z (backward)!
-  // Let's follow standard Three.js Object3D convention:
-  //   -Z = forward (tangent)
-  //   +Y = up (normal)
-  //   +X = right = tangent x normal = binormal! (Check: (+X) x (+Y) = binormal x normal = -tangent = +Z! Determinant = +1!)
-  // That means Three.js Cameras placed inside the cart (which naturally look down -Z with +Y up and +X right!) align with ZERO extra rotation!
-
-  // Chassis base tub (centered above rails at y = 0.28)
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.38, 2.2), bodyMat);
-  chassis.position.set(0, 0.32, 0);
-  group.add(chassis);
-
-  // Racing side stripes
-  const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 2.22), trimMat);
-  stripeL.position.set(-0.56, 0.36, 0);
-  const stripeR = stripeL.clone();
-  stripeR.position.x = 0.56;
-  group.add(stripeL, stripeR);
-
-  // Sculpted front nose cone (at -Z forward!)
-  if (isLeadCar) {
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.95, 4), bodyMat);
-    nose.rotation.y = Math.PI / 4;
-    nose.rotation.x = -Math.PI / 2; // tip points toward -Z!
-    nose.scale.set(1.0, 1.0, 0.62);
-    nose.position.set(0, 0.32, -1.52);
-    group.add(nose);
-
-    // Front cockpit windshield lip
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.98, 0.18, 0.25),
-      new THREE.MeshPhysicalMaterial({ color: '#38bdf8', metalness: 0.1, roughness: 0.1, transparent: true, opacity: 0.65 })
-    );
-    visor.rotation.x = 0.45;
-    visor.position.set(0, 0.58, -0.92);
-    group.add(visor);
-
-    // Twin LED Headlights
-    const hlL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), glowMat);
-    hlL.position.set(-0.34, 0.32, -1.55);
-    const hlR = hlL.clone();
-    hlR.position.x = 0.34;
-    group.add(hlL, hlR);
-  }
-
-  // Interior floor & padded seat back
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 1.75), darkMat);
-  floor.position.set(0, 0.24, 0.05);
-  const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.68, 0.18), darkMat);
-  seatBack.rotation.x = -0.15;
-  seatBack.position.set(0, 0.62, 0.68);
-  const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.16), trimMat);
-  headrest.position.set(0, 1.02, 0.74);
-  group.add(floor, seatBack, headrest);
-
-  // Safety Lap-Bar / Handrail (visible in 1st-person cockpit when glancing down!)
-  const barMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.7, roughness: 0.25 });
-  const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.94, 12), barMat);
-  crossBar.rotation.z = Math.PI / 2;
-  crossBar.position.set(0, 0.66, -0.45);
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 10), barMat);
-  armL.rotation.x = 0.5;
-  armL.position.set(-0.44, 0.50, -0.58);
-  const armR = armL.clone();
-  armR.position.x = 0.44;
-  group.add(crossBar, armL, armR);
-
-  // Rear tail lights
-  const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.05), tailMat);
-  tlL.position.set(-0.38, 0.38, 1.11);
-  const tlR = tlL.clone();
-  tlR.position.x = 0.38;
-  group.add(tlL, tlR);
-
-  // 4 Rail Wheel Bogies hugging the left/right rails at (±RAIL_HALF_GAUGE, y = 0)
-  const wheelMat = new THREE.MeshStandardMaterial({ color: '#f97316', metalness: 0.3, roughness: 0.5 });
-  const wheelGeom = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 14);
-  wheelGeom.rotateZ(Math.PI / 2);
-
-  for (const sx of [-RAIL_HALF_GAUGE, RAIL_HALF_GAUGE]) {
-    for (const sz of [-0.72, 0.72]) {
-      const bogieStrut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.26, 0.22), darkMat);
-      bogieStrut.position.set(sx, 0.14, sz);
-      const topWheel = new THREE.Mesh(wheelGeom, wheelMat);
-      topWheel.position.set(sx, 0.10, sz);
-      const botWheel = new THREE.Mesh(wheelGeom, wheelMat);
-      botWheel.position.set(sx, -0.09, sz);
-      group.add(bogieStrut, topWheel, botWheel);
-    }
-  }
-
-  return group;
-}
-
 export class CoasterWorld {
   constructor(container, theme = 'night') {
     this.container = container;
@@ -341,8 +220,15 @@ export class CoasterWorld {
     this.scene.add(this.envGroup, this.trackGroup, this.molecularGroup, this.supportsGroup, this.landmarksGroup);
 
     // 2-Car Coaster Train + WebXR Rider Rig
-    this.leadCar = createCartMesh(true);
-    this.trailCar = createCartMesh(false);
+    this.leadCar = new THREE.Group();
+    this.trailCar = new THREE.Group();
+    this.leadBody = new THREE.Group();
+    this.trailBody = new THREE.Group();
+    this.leadCar.add(this.leadBody);
+    this.trailCar.add(this.trailBody);
+    this.setCart(new URLSearchParams(location.search).get('cart'));
+    this.previewRails = new THREE.Group();
+    this.scene.add(this.previewRails);
     this.scene.add(this.leadCar, this.trailCar);
 
     // Headlight spotlight mounted to leadCar
@@ -446,6 +332,32 @@ export class CoasterWorld {
       this.setRideZoom(this.targetRideZoom * Math.exp(-pixels * 0.0018));
     }, { passive: false });
     dom.addEventListener('dblclick', () => this.resetView());
+  }
+
+  setCart(id) {
+    const cart = CARTS.find(c => c.id === id) || CARTS[0];
+    if (cart === this.cart) return;
+    this.cart = cart;
+    for (const body of [this.leadBody, this.trailBody]) {
+      this._disposeGroup(body);
+      body.add(createCartMesh(cart.id, body === this.leadBody, RAIL_HALF_GAUGE));
+    }
+  }
+
+  setBoarding(active) {
+    this.boarding = active;
+    this.controls.enablePan = !active;
+    if (!active) {
+      for (const line of this.chromosomeMap.children) line.material.linewidth = line.material.vertexColors ? 2.8 : 1.15;
+    }
+    this.orbitCamera.fov = active ? 42 : 62;
+    this.orbitCamera.clearViewOffset();
+    this.orbitCamera.updateProjectionMatrix();
+    if (active) {
+      this.setCameraMode('orbit');
+      this.frameParkOverview();
+    }
+    this.applyVisibilityFlags();
   }
 
   setCameraMode(mode) {
@@ -641,6 +553,7 @@ export class CoasterWorld {
     this.seatFrames = buildSeatFrames(track);
     this.lastRideMode = null;
 
+    this._disposeGroup(this.previewRails);
     this._disposeGroup(this.trackGroup);
     this._disposeGroup(this.chromosomeMap);
     this._disposeGroup(this.molecularGroup);
@@ -734,6 +647,48 @@ export class CoasterWorld {
     this.trackGroup.add(crossInst, strutLInst, strutRInst);
 
     // 3. Support Columns dropping cleanly to y = 0 (collision-checked against lower track passes!)
+    if (!track.chain.isChromosome) {
+      // Slightly widen the rails at a distance so their shape and colors stay legible.
+      const enamel = new THREE.ShaderMaterial({
+        vertexColors: true,
+        toneMapped: false,
+        vertexShader: `
+          varying vec3 tint;
+          varying vec3 n;
+          varying vec3 eye;
+          void main() {
+            tint = color;
+            n = normalMatrix * normal;
+            vec4 view = modelViewMatrix * vec4(position, 1.);
+            eye = -view.xyz;
+            gl_Position = projectionMatrix * view;
+          }`,
+        fragmentShader: `
+          varying vec3 tint;
+          varying vec3 n;
+          varying vec3 eye;
+          void main() {
+            vec3 N = normalize(n);
+            vec3 E = normalize(eye);
+            float shine = pow(max(dot(N, normalize(E + vec3(-.4, .83, .35))), 0.), 16.);
+            float rim = pow(1. - abs(dot(N, E)), 3.);
+            float diffuse = .73 + .52 * dot(N, vec3(-.37, .76, .52));
+            gl_FragColor = vec4(tint * (diffuse + .8 * rim) + .48 * shine + .18 * rim, 1.);
+            #include <colorspace_fragment>
+          }`
+      });
+      for (const side of [-0.67, 0.67]) {
+        const geometry = buildExtrudedRailGeometry(track, rings, colors, side, 0, 0.205, 8);
+        this.previewRails.add(new THREE.Mesh(geometry, enamel));
+      }
+      const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(1.46, 0.13, 0.2),
+        new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, color: 0xc6c6ce }), tieIndices.length);
+      tieIndices.forEach((i, k) => {
+        ties.setMatrixAt(k, basisMat.makeBasis(binormals[i], normals[i], posTmp.copy(tangents[i]).negate()).setPosition(points[i]));
+        ties.setColorAt(k, colors[i]);
+      });
+      this.previewRails.add(ties);
+    }
     this._buildSupportColumns(track);
 
     // 4. Molecular Authenticity Layer (True CA Spheres + Ghost Backbone + Background Chains + Glowing Ligands)
@@ -1081,7 +1036,10 @@ export class CoasterWorld {
   }
 
   applyVisibilityFlags() {
-    this.supportsGroup.visible = this.showSupports;
+    this.previewRails.visible = !!this.boarding;
+    this.leadCar.visible = this.landmarksGroup.visible = this.molecularGroup.visible = !this.boarding;
+    this.supportsGroup.visible = this.showSupports && !this.boarding;
+    this.trailCar.visible = !this.boarding;
     for (const child of this.molecularGroup.children) {
       if (child.name === 'activeAtoms') child.visible = this.showAtoms;
       if (child.name === 'otherChains') child.visible = this.showOtherChains;
@@ -1105,7 +1063,7 @@ export class CoasterWorld {
     if (!this.track.closeLoop) uTrail = Math.max(0, uTrail);
     const trailSample = sampleTrackAtU(this.track, uTrail);
     this._placeCarOnSample(this.trailCar, trailSample);
-    this.trailCar.visible = this.track.closeLoop || u > duTrail * 0.8;
+    this.trailCar.visible = !this.boarding && (this.track.closeLoop || u > duTrail * 0.8);
 
     // Keep the desktop view ready for the frame after the headset session ends.
     if (this.cameraMode === 'cockpit' || this.cameraMode === 'stereo') {
@@ -1161,11 +1119,11 @@ export class CoasterWorld {
     const orbitingChromosome = !this.renderer.xr.isPresenting && this.cameraMode === 'orbit' && this.track?.chain.isChromosome;
     const metersPerPixel = orbitingChromosome
       ? 2 * this.controls.getDistance() * Math.tan(THREE.MathUtils.degToRad(this.orbitCamera.fov / 2)) / h : 0;
-    this.chromosomeMap.visible = orbitingChromosome && (
+    this.chromosomeMap.visible = orbitingChromosome && (this.boarding ||
       2 * RAIL_HALF_GAUGE / metersPerPixel < 2.8 ||
       (this.track.nRes >= 80 && this.controls.getDistance() >= this.chromosomeOverviewDistance * 0.82)
     );
-    this.trackGroup.visible = !this.chromosomeMap.visible;
+    this.trackGroup.visible = !this.boarding && !this.chromosomeMap.visible;
 
     if (this.renderer.xr.isPresenting) {
       this.renderer.render(this.scene, this.headsetCamera);
@@ -1219,9 +1177,59 @@ export class CoasterWorld {
     }
   }
 
+  _frameStation(camera) {
+    const stage = document.getElementById('park-stage').getBoundingClientRect();
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    if (!stage.width || !stage.height) return;
+    // Fit projected bounds in the free space between the title and the controls.
+    // Show the barrel and the smaller globular folds broadside to the rider.
+    const angles = {
+      '1UBQ': [-.87, -.33, .36], '1EMA': [.55, -.20, -.81], '1CLL': [.98, -.20, .07],
+      '1HK0': [.98, -.20, -.08], '1AOI': [-.42, -.33, -.85], '1TIM': [-.76, -.20, .62]
+    };
+    const angle = !this.track.chain.isChromosome && angles[this.structure.pdbId];
+    const back = new THREE.Vector3(...(angle || [.72, -.23, 1])).normalize();
+    const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const f = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const delta = new THREE.Vector3();
+    let distance = 12, cx = 0, cy = 0;
+    for (let pass = 0; pass < 4; pass++) {
+      let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
+      for (const point of this.track.points) {
+        delta.subVectors(point, this.parkCenter);
+        const z = delta.dot(back);
+        const x = delta.dot(right), y = delta.dot(up);
+        if (!pass) {
+          distance = Math.max(distance, z + f * 2.08 * Math.max(Math.abs(x) / stage.width, Math.abs(y) / stage.height));
+        } else {
+          const k = f / Math.max(1, distance - z);
+          xmin = Math.min(xmin, x*k); xmax = Math.max(xmax, x*k);
+          ymin = Math.min(ymin, y*k); ymax = Math.max(ymax, y*k);
+        }
+      }
+      if (!pass) continue;
+      cx = (xmax + xmin) / 2;
+      cy = (ymax + ymin) / 2;
+      if (pass < 3) distance *= 1 + 0.67 * (1.04 * Math.max((xmax-xmin)/stage.width, (ymax-ymin)/stage.height) - 1);
+    }
+    camera.setViewOffset(w, h, (w-stage.left-stage.right)/2 + cx, (h-stage.top-stage.bottom)/2 - cy, w, h);
+    for (const line of this.chromosomeMap.children) {
+      const width = THREE.MathUtils.clamp(stage.width / (this.track.nRes < 500 ? 75 : 180), 2, 8);
+      line.material.linewidth = line.material.vertexColors ? width : 1.6;
+    }
+    this.controls.maxDistance = Math.max(600, distance * 2);
+    camera.far = Math.max(2500, this.controls.maxDistance + 2 * this.parkRadius);
+    camera.updateProjectionMatrix();
+    this.controls.target.copy(this.parkCenter);
+    camera.position.copy(this.parkCenter).addScaledVector(back, distance);
+    this.controls.update();
+  }
+
   frameParkOverview() {
     if (!this.parkCenter) return;
     const camera = this.orbitCamera;
+    if (this.boarding) return this._frameStation(camera);
     if (this.track.chain.isChromosome) {
       const w = this.container.clientWidth, h = this.container.clientHeight;
       const panel = document.getElementById('control-panel').getBoundingClientRect();
@@ -1266,7 +1274,7 @@ export class CoasterWorld {
     if (!w || !h || this.renderer.xr.isPresenting) return;
     this.renderer.setSize(w, h);
     this.orbitCamera.aspect = w / h;
-    if (this.track?.chain.isChromosome) this.frameParkOverview();
+    if (this.boarding || this.track?.chain.isChromosome) this.frameParkOverview();
     else this.orbitCamera.updateProjectionMatrix();
     this.rideCamera.aspect = w / h;
     this.rideCamera.updateProjectionMatrix();
