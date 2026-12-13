@@ -5,7 +5,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const CARTS = [
   { id: 'comet', name: 'Comet', thumbnail: './carts/comet.webp' },
   { id: 'pulse', name: 'Pulse', thumbnail: './carts/pulse.webp' },
-  { id: 'nova', name: 'Nova', thumbnail: './carts/nova.webp' }
+  { id: 'nova', name: 'Nova', thumbnail: './carts/nova.webp' },
+  { id: 'jet', name: 'Skylark', thumbnail: './carts/jet.webp' },
+  { id: 'capsule', name: 'Orbit', thumbnail: './carts/capsule.webp' }
 ];
 
 // Each section describes a rounded cross-section perpendicular to the rails:
@@ -39,7 +41,7 @@ function shell(sections) {
   return geometry;
 }
 
-const paintColors = { comet: '#ff382b', pulse: '#00dff5', nova: '#ffb31a' };
+const paintColors = { comet: '#ff382b', pulse: '#00dff5', nova: '#ffb31a', jet: '#1756eb', capsule: '#9539ee' };
 
 export function createCartMesh(id = 'comet', isLead = true, gauge = 0.48) {
   const color = paintColors[id] || paintColors.comet;
@@ -54,14 +56,14 @@ export function createCartMesh(id = 'comet', isLead = true, gauge = 0.48) {
   const rubber = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.8 });
   const metal = new THREE.MeshStandardMaterial({ color: '#b5c6dc', roughness: 0.25, metalness: 0.47 });
   const accent = new THREE.MeshStandardMaterial({
-    color: id === 'pulse' ? '#3851ff' : '#f6f5ed',
+    color: id === 'pulse' ? '#3851ff' : id === 'capsule' ? '#eddaff' : '#f6f5ed',
     roughness: 0.28
   });
   const headlamp = new THREE.MeshBasicMaterial({
     color: id === 'nova' ? '#fff3bc' : '#b8ffff',
     toneMapped: false
   });
-  const taillamp = new THREE.MeshBasicMaterial({ color: '#ff304a', toneMapped: false });
+  const taillamp = new THREE.MeshBasicMaterial({ color: id === 'capsule' ? '#ff49e2' : '#ff304a', toneMapped: false });
 
   // Batch by finish. Both cars share the renderer with a dense molecular scene.
   const parts = new Map();
@@ -117,7 +119,8 @@ export function createCartMesh(id = 'comet', isLead = true, gauge = 0.48) {
     box(paint, [0.14, 0.62, 0.33], [0.36 * side, 0.755, 0.49], 0.065, -0.18);
     box(metal, [0.12, 0.06, 0.028], [0.19 * side, 0.965, 0.511]);
     box(graphite, [0.13, 0.13, 1.04], [side * 0.43, 0.525, 0.005], 0.06);
-    box(taillamp, [0.31, 0.058, 0.05], [side * 0.36, 0.46, 1.054]);
+    if (id === 'jet') box(taillamp, [0.22, 0.058, 0.04], [side * 0.238, 0.538, 1.132]);
+    else box(taillamp, [0.31, 0.058, 0.05], [side * 0.36, 0.46, 1.054]);
   }
   rail(metal, 0.03, [
     [-0.44, 0.44, -0.44],
@@ -130,7 +133,87 @@ export function createCartMesh(id = 'comet', isLead = true, gauge = 0.48) {
   box(rubber, [0.64, 0.085, 0.09], [0, 0.68, -0.49], 0.04);
   box(paint, [1.1, 0.3, 0.38], [0, 0.44, 0.875], 0.08);
 
-  if (id === 'nova') {
+  if (id === 'jet') {
+    // Swept wings and twin stabilizers. Their profiles live in the XZ and YZ planes.
+    function foil(material, outline, depth, x, y, z, ...angles) {
+      const shape = new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b)));
+      const panel = new THREE.ExtrudeGeometry(shape, {
+        depth, bevelSegments: 2, bevelThickness: 0.008, bevelSize: 0.01
+      });
+      add(material, panel.translate(0, 0, -depth / 2), x, y, z, ...angles);
+    }
+    const fuselage = [
+      [-1.64, 0.025, 0.314, 0.35],
+      [-1.43, 0.173, 0.275, 0.444],
+      [-1.1, 0.334, 0.246, 0.538],
+      [-0.75, 0.5, 0.244, 0.626],
+      [-0.465, 0.568, 0.256, 0.624],
+      [-0.37, 0.566, 0.301, 0.495]
+    ];
+    add(accent, shell(fuselage));
+    add(paint, shell(fuselage.map(([z, w, , top]) => [z, w * 0.29, top - 0.03, top + 0.012])));
+    add(paint, shell([
+      [0.59, 0.54, 0.31, 0.76], [0.78, 0.56, 0.33, 0.89], [1.13, 0.44, 0.42, 0.76]
+    ]));
+    for (const s of sides) {
+      box(accent, [0.174, 0.32, 1.42], [s * 0.51, 0.472, 0.17], 0.074);
+      box(paint, [0.113, 0.055, 1.39], [s * 0.518, 0.617, 0.15], 0.022);
+      foil(accent, [[s * 0.37, -0.415], [s * 1.42, 0.258], [s * 1.4, 0.695], [s * 0.37, 0.59]],
+        0.058, 0, 0.55, 0, Math.PI / 2);
+      foil(paint, [[s * 1.31, 0.179], [s * 1.61, 0.38], [s * 1.59, 0.72], [s * 1.31, 0.693]],
+        0.072, 0, 0.55, 0, Math.PI / 2);
+      box(taillamp, [0.06, 0.075, 0.225], [s * 1.59, 0.578, 0.47]);
+      foil(paint, [[-0.47, 0.61], [-0.98, 1.32], [-1.16, 1.32], [-1.08, 0.6]],
+        0.065, s * 0.35, 0, 0, 0, Math.PI / 2, -s * 0.21);
+      foil(accent, [[-0.887, 1.197], [-0.94, 1.265], [-1.15, 1.265], [-1.14, 1.197]],
+        0.077, s * 0.35, 0, 0, 0, Math.PI / 2, -s * 0.21);
+
+      const x = s * 0.857;
+      disc(paint, 0.207, 0.986, x, 0.504, 0.167, true);
+      disc(metal, 0.215, 0.071, x, 0.504, -0.33, true);
+      disc(rubber, 0.176, 0.012, x, 0.504, -0.365, true);
+      for (let blade = 0; blade < 10; blade++) {
+        const angle = (blade / 5) * Math.PI;
+        add(metal, new THREE.BoxGeometry(0.028, 0.113, 0.012),
+          x - 0.106 * Math.sin(angle), 0.504 + 0.106 * Math.cos(angle), -0.376, 0, 0, angle + 0.28);
+      }
+      disc(headlamp, 0.055, 0.026, x, 0.504, -0.38, true);
+      disc(graphite, 0.175, 0.156, x, 0.504, 0.716, true);
+      disc(headlamp, 0.131, 0.014, x, 0.504, 0.797, true);
+      disc(paint, 0.092, 0.012, x, 0.504, 0.808, true);
+      rail(headlamp, 0.024, [[s * 0.216, 0.528, -1.06], [s * 0.31, 0.576, -0.859], [s * 0.42, 0.617, -0.67]]);
+    }
+  } else if (id === 'capsule') {
+    // Rounded nose with a luminous equator. The rear halo stays behind the seat.
+    const nose = (material, width, height, depth) => {
+      const dome = new THREE.SphereGeometry(1, 32, 16, Math.PI, Math.PI);
+      add(material, dome.scale(width, height, depth), 0, 0.448, -0.46);
+    };
+    nose(paint, 0.675, 0.25, 0.913);
+    nose(graphite, 0.692, 0.121, 0.94);
+    nose(headlamp, 0.696, 0.043, 0.95);
+    add(accent, new THREE.TorusGeometry(0.616, 0.081, 10, 48), 0, 0.789, 0.819);
+    add(taillamp, new THREE.TorusGeometry(0.614, 0.026, 8, 48), 0, 0.789, 0.749);
+    disc(graphite, 0.32, 0.2, 0, 0.728, 0.957, true);
+    disc(accent, 0.246, 0.11, 0, 0.728, 1.042, true);
+    disc(paint, 0.191, 0.09, 0, 0.728, 1.061, true);
+    for (const s of sides) {
+      const x = s * 0.611;
+      add(paint, new THREE.SphereGeometry(1, 24, 16).scale(0.217, 0.242, 1.06), x, 0.497, -0.004);
+      add(accent, new THREE.SphereGeometry(1, 24, 16).scale(0.21, 0.177, 0.903), s * 0.661, 0.507, -0.114);
+      disc(metal, 0.195, 0.115, s * 0.836, 0.522, 0.055);
+      disc(graphite, 0.147, 0.042, s * 0.879, 0.522, 0.055);
+      disc(taillamp, 0.101, 0.025, s * 0.895, 0.522, 0.055);
+      disc(paint, 0.064, 0.025, s * 0.9, 0.522, 0.055);
+      disc(paint, 0.235, 0.472, x, 0.621, 0.789, true);
+      disc(accent, 0.236, 0.086, x, 0.621, 1.026, true);
+      disc(graphite, 0.193, 0.114, x, 0.621, 1.073, true);
+      disc(taillamp, 0.153, 0.035, x, 0.621, 1.121, true);
+      disc(headlamp, 0.092, 0.027, x, 0.621, 1.13, true);
+      rail(taillamp, 0.019, [[s * 0.602, 0.628, -0.878], [s * 0.635, 0.709, -0.56], [s * 0.624, 0.734, -0.194]]);
+      rail(accent, 0.042, [[s * 0.25, 0.656, -0.537], [s * 0.174, 0.663, -0.907], [s * 0.079, 0.536, -1.244]]);
+    }
+  } else if (id === 'nova') {
     // Rounded touring car, chrome beltline, wraparound bumper and circular lamps.
     box(paint, [1.32, 0.43, 0.95], [0, 0.46, -0.771], 0.2);
     box(metal, [1.36, 0.11, 0.39], [0, 0.29, -1.129], 0.055);

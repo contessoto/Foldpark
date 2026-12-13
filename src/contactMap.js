@@ -11,8 +11,10 @@ export function createContactMap(collapsePanel) {
   let chain = null, coords = null, model = null, worker = null, index = -1;
 
   function positionAboveScrubber() {
-    const gap = window.innerHeight - el('bottom-scrubber').getBoundingClientRect().top;
-    card.style.bottom = (gap + 8) + 'px';
+    const top = el('top-hud').getBoundingClientRect().bottom;
+    const bottom = el('bottom-scrubber').getBoundingClientRect().top;
+    card.style.bottom = (window.innerHeight - bottom + 8) + 'px';
+    card.style.maxHeight = Math.max(0, bottom - top - 16) + 'px';
   }
   const layout = new ResizeObserver(positionAboveScrubber);
 
@@ -112,6 +114,7 @@ export function createContactMap(collapsePanel) {
     card.hidden = !open;
     if (open) {
       if (window.matchMedia('(max-width: 680px)').matches) collapsePanel();
+      layout.observe(el('top-hud'));
       layout.observe(el('bottom-scrubber'));
       window.addEventListener('resize', positionAboveScrubber);
       positionAboveScrubber();

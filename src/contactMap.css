@@ -32,3 +32,11 @@
   #contact-map { width: min(320px, 42vw); }
   #contact-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
 }
+
+/* Keep the close button clear of the phone's motion switch in landscape. */
+@media (max-height: 570px) and (min-width: 500px) {
+  body:has(#contact-map:not([hidden])) #top-hud > #btn-motion-look { right:auto; left:0; }
+  body:has(#contact-map:not([hidden])) #top-hud:has(> #btn-chromosome-picker:not([hidden])) > #btn-motion-look {
+    top:calc(100% + 56px);
+  }
+}

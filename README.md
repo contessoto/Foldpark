@@ -1,26 +1,38 @@
 # Foldpark
 
-Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster. Follow a chain in the cart, inspect the full track in the park view, or use a compatible WebXR headset.
+Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster. Explore the whole structure, then follow the chain from the front seat, behind the cart or in a compatible WebXR headset.
 
-[Open Foldpark](https://contessotolab.org/foldpark/) · [Contessoto Lab](https://contessotolab.org/#software)
+[Open Foldpark](https://contessotolab.org/foldpark/) · [Screenshot gallery](gallery/) · [Contessoto Lab](https://contessotolab.org/#software)
 
-[![First-person view of a pink α-helix loop in myoglobin, seen from the Foldpark cart](gallery/myoglobin-helix-loop.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&cam=cockpit&color=ss&closed=0&theme=aurora&atoms=0&supports=1&smooth=62&loop=165&speed=1&chains=0)
+[![Myoglobin in Cellular Drift, with the full track and the Board ride button](gallery/myoglobin-overview.webp)](https://contessotolab.org/foldpark/)
 
-| Green fluorescent protein (1EMA) | Chromosome 1 in A549 |
+| Skylark on green fluorescent protein (1EMA) | Chromosome 1 in A549 (NDB) |
 | --- | --- |
-| [![Park view of the GFP track with its β-barrel](gallery/green-fluorescent-protein.webp)](https://contessotolab.org/foldpark/?pdb=1EMA&cam=orbit&color=ss&closed=0&theme=lab&atoms=0&supports=0&smooth=62&loop=145&speed=1&chains=0) | [![Chromosome 1 model colored by chromatin compartment](gallery/a549-chromosome-1.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&cam=orbit&closed=0&theme=night&smooth=90&color=ss&atoms=0&supports=0&speed=1&chains=0) |
-
-[Browse the full screenshot gallery, including an ENCODE chromosome ride](gallery/)
+| [![Chase view behind Skylark on a β-strand of green fluorescent protein](gallery/skylark-gfp.webp)](https://contessotolab.org/foldpark/?pdb=1EMA&theme=aurora&cart=jet&cam=chase&speed=0.80&atoms=0&supports=0&closed=0) | [![Chromosome 1 in A549, colored by chromatin compartment](gallery/a549-chromosome-1.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&cart=nova&theme=cellular) |
 
 ## Take a ride
 
-- [Try myoglobin (1MBN, chain A)](https://contessotolab.org/foldpark/?pdb=1MBN&chain=A&cam=cockpit&speed=0.5). Protein helices form loops. The track can be colored by secondary structure.
-- [Open the NDB chromosome library](https://contessotolab.org/foldpark/?chromosome). It starts with chromosome 1 from the A549 model of Contessoto et al. (2020).
-- [Ride chromosome 1 in an ENCODE endothelial cell model](https://contessotolab.org/foldpark/?encode=ENCFF218DER&trajectory=replica3_chr1&cam=cockpit&speed=0.5&smooth=90&closed=0). The display follows genomic order and reports the interval when the source provides it. The smoothing slider changes the ride geometry. Source beads show the deposited positions.
-- Choose a PDB accession or open a local PDB, mmCIF, NDB or CNDB file. Protein and chromosome rides start at 0.65× on desktop and mobile. A shared speed setting takes precedence. Press **Space** to pause or resume, **R** to restart, and scroll over the scene to zoom. Local files stay in the browser.
-- On a phone, drag to look around or tap **Motion look** and allow motion access if prompted. Hold the phone in a comfortable position as you start, then turn it to look around. You can still drag with motion enabled. Choose **Panel → Camera & Virtual Reality → Reset View** to face forward again.
-- To show colleagues a particular protein or chromosome, select the structure, adjust the ride and open **Share**. They can scan its QR code or open the link with the same settings.
-- For a slide or poster that opens the Foldpark home screen, use the permanent application QR. [Download PNG](https://contessotolab.org/software/foldpark-qr.png) · [Download SVG](https://contessotolab.org/software/foldpark-qr.svg).
+1. Choose **Proteins** or **Chromosomes**, then **Browse circuits**. Drag to rotate the structure and scroll to zoom. Try the pink α-helices in [myoglobin](https://contessotolab.org/foldpark/) or follow the genomic intervals along [chromosome 22 in A673](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule).
+2. Open **Cart** to choose Comet, Pulse, Nova, the Skylark jet or the Orbit space capsule. Pick a background under **Scenery**. Foldpark starts with Comet in Cellular Drift at 0.65× unless a shared link specifies other settings.
+3. Select **Board ride**. Drag the orange **Speed** slider at the bottom to slow down or speed up during the ride. Press **Space** to pause or resume, **R** to restart and **Esc** to return to the overview.
+4. Choose **Share** to get a link and QR code with your ride settings. For a poster that opens the home screen, download the general Foldpark QR code as [PNG](https://contessotolab.org/software/foldpark-qr.png) or [SVG](https://contessotolab.org/software/foldpark-qr.svg).
+
+## On a phone
+
+On narrow screens, tap the speed value at the bottom right, drag the slider, then tap the check mark to return to the timeline. Drag over the scene to look around. On supported phones, tap **Motion look** to steer the camera by turning the phone. You can still drag with motion enabled.
+
+| Ubiquitin | Adjusting speed in myoglobin | Chromosome 1 in A549 |
+| --- | --- | --- |
+| [![Ubiquitin overview on a phone with Pulse selected](gallery/phone-protein.webp)](https://contessotolab.org/foldpark/?pdb=1UBQ&cart=pulse&theme=cellular&closed=0) | [![Cockpit view of myoglobin on a phone with the speed slider open at 0.80×](gallery/phone-speed.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=jet&cam=cockpit&speed=0.80) | [![Chromosome 1 overview in portrait orientation with Nova selected](gallery/phone-chromosome.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&cart=nova&theme=cellular) |
+
+[See the landscape view, all five carts and more examples](gallery/)
+
+## Explore a structure
+
+- Enter a PDB accession or open a local PDB, mmCIF, NDB or CNDB file. Local files stay in the browser.
+- The [NDB chromosome library](https://contessotolab.org/foldpark/?chromosome) opens with chromosome 1 in A549 from Contessoto et al. (2020). Smoothing changes the track geometry. The source beads show the original positions.
+- In **Ride settings**, enable **Contact map during ride** to see which parts of the structure come close in 3D. The map is off by default. [Try it with ubiquitin](https://contessotolab.org/foldpark/?pdb=1UBQ&theme=black&cart=jet&cam=chase&speed=0.65&supports=0&contacts=1&closed=0).
+- Under **Ride camera & VR**, use **Reset View** to face forward again, **Save PNG** for a screenshot or **Record Clip** for a silent 12-second ride.
 
 ## Run locally
 

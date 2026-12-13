@@ -53,8 +53,8 @@
       <button id="choose-scene" class="dock-choice" aria-haspopup="dialog">
         <img alt="" id="scene-photo" /><span>Scenery<strong id="scene-name"></strong></span><i data-lucide="chevron-down"></i>
       </button>
-      <label class="dock-speed"><span><i data-lucide="gauge"></i> Speed <strong id="dock-speed-val"></strong></span>
-        <input id="dock-speed" aria-label="Ride speed" type="range" min="0.2" max="3.5" step="0.05" value="0.65">
+      <label class="dock-speed"><span><i data-lucide="gauge"></i> Speed <strong id="dock-speed-val" data-speed-output></strong></span>
+        <input id="dock-speed" aria-label="Ride speed" type="range">
       </label>
     </section>
   </main>
@@ -215,7 +215,7 @@
       <div class="slider-group">
         <div class="slider-label-row">
           <label for="speed-slider">⚡ Cart Speed</label>
-          <span id="speed-val" class="slider-badge">0.65×</span>
+          <span id="speed-val" class="slider-badge" data-speed-output>0.65×</span>
         </div>
         <input id="speed-slider" type="range" min="0.2" max="3.5" step="0.05" value="0.65" />
       </div>
@@ -386,6 +386,14 @@
         <div id="scrubber-playhead" class="scrubber-playhead"></div>
       </div>
     </div>
+    <button id="speed-toggle" type="button" aria-controls="ride-speed-control" aria-expanded="false" title="Adjust ride speed">
+      <i data-lucide="gauge"></i><i data-lucide="check"></i>
+      <span data-speed-output></span>
+    </button>
+    <label id="ride-speed-control" for="ride-speed">
+      <span><i data-lucide="gauge"></i>Speed <strong data-speed-output></strong></span>
+      <input id="ride-speed" aria-label="Ride speed" type="range" />
+    </label>
   </footer>
 
   <script type="module" src="./src/main.js"></script>

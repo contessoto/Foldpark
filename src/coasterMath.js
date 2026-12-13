@@ -898,14 +898,20 @@ export function sampleTrackAtU(track, uRaw) {
  */
 export function stepCoasterPhysics(track, state, dt, params) {
   const {
-    speedMultiplier = 1.0,
+    speedMultiplier: targetMultiplier = 1.0,
     physicsMode = 'physics'
   } = params;
 
+  // Ease changes in the user's speed setting independently of gravity and
+  // braking. A downhill cart should also slow down when the rider turns it down.
+  const previousMultiplier = state.appliedMultiplier ?? targetMultiplier;
+  const speedMultiplier = Math.abs(targetMultiplier - previousMultiplier) < 0.001
+    ? targetMultiplier : THREE.MathUtils.damp(previousMultiplier, targetMultiplier, 9, dt);
+  state.appliedMultiplier = speedMultiplier;
   const baseCruiseSpeed = 17.5 * speedMultiplier; // brisk speed to power smoothly through 360° helix loops!
   const sample = sampleTrackAtU(track, state.u);
 
-  const previousSpeed = state.speed || baseCruiseSpeed;
+  const previousSpeed = state.speed ? state.speed * (speedMultiplier / previousMultiplier) : baseCruiseSpeed;
   let speed = previousSpeed;
 
   if (physicsMode === 'constant') {

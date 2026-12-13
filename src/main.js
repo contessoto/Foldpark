@@ -83,8 +83,6 @@ const ui = {
   fileUpload: document.getElementById('file-upload'),
   chainSelect: document.getElementById('chain-select'),
   statusMsg: document.getElementById('status-msg'),
-  speedSlider,
-  speedVal: document.getElementById('speed-val'),
   helixLoopSlider: document.getElementById('helix-loop-slider'),
   helixLoopVal: document.getElementById('helix-loop-val'),
   smoothSlider: document.getElementById('smooth-slider'),
@@ -327,7 +325,7 @@ function rebuildCoaster(resetPosition = false) {
 
   if (resetPosition) {
     appState.ride.u = 0.0;
-    appState.ride.speed = 16.0 * appState.speedMultiplier;
+    resetCartSpeed();
     world.resetCockpitLook();
     world.frameParkOverview();
   } else {
@@ -565,13 +563,49 @@ ui.chainSelect.addEventListener('change', (e) => {
   rebuildCoaster(true);
 });
 
+// The settings slider defines the range for all three views of the same speed.
+const rideSpeed = document.getElementById('ride-speed');
+const speedToggle = document.getElementById('speed-toggle');
+const speedInputs = [speedSlider, document.getElementById('dock-speed'), rideSpeed];
+const speedOutputs = document.querySelectorAll('[data-speed-output]');
+for (const input of speedInputs) {
+  input.min = speedSlider.min;
+  input.max = speedSlider.max;
+  input.step = speedSlider.step;
+  input.addEventListener('input', () => setRideSpeed(input.valueAsNumber));
+}
+
 function setRideSpeed(multiplier) {
   appState.speedMultiplier = multiplier;
-  ui.speedSlider.value = String(multiplier);
-  station.syncSpeed();
-  ui.speedVal.textContent = `${multiplier.toFixed(2)}×`;
+  const label = multiplier.toFixed(2) + '×';
+  const fill = 100 * (multiplier - speedSlider.min) / (speedSlider.max - speedSlider.min);
+  for (const input of speedInputs) {
+    input.value = String(multiplier);
+    input.style.setProperty('--fill', fill + '%');
+    input.setAttribute('aria-valuetext', label);
+  }
+  for (const output of speedOutputs) output.textContent = label;
+  speedToggle.setAttribute('aria-label', 'Ride speed ' + label);
 }
-ui.speedSlider.addEventListener('input', () => setRideSpeed(ui.speedSlider.valueAsNumber));
+
+function resetCartSpeed() {
+  appState.ride.speed = 16 * appState.speedMultiplier;
+  appState.ride.appliedMultiplier = appState.speedMultiplier;
+}
+
+// On narrow screens, borrow the timeline's space while adjusting the speed.
+function showSpeedControl(open) {
+  speedToggle.setAttribute('aria-expanded', String(open));
+  speedToggle.title = open ? 'Return to timeline' : 'Adjust ride speed';
+  if (open) rideSpeed.focus({ preventScroll: true });
+}
+speedToggle.addEventListener('click', () => showSpeedControl(speedToggle.getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('pointerdown', event => {
+  if (speedToggle.getAttribute('aria-expanded') === 'true' && !event.target.closest('#speed-toggle, #ride-speed-control')) {
+    showSpeedControl(false);
+  }
+});
+window.matchMedia('(max-width: 789px)').addEventListener('change', () => showSpeedControl(false));
 
 // Update the readout while dragging. Rebuild the meshes when the thumb settles
 // or on release so long chromosome tracks keep rendering during the gesture.
@@ -837,7 +871,7 @@ function boardRide() {
   world.setBoarding(false);
   setCameraMode(appState.rideView);
   drawSecondaryStructureStrip(appState.track);
-  appState.ride.speed = 16 * appState.speedMultiplier;
+  resetCartSpeed();
   world.resetCockpitLook();
   rewindRide();
   togglePlay();
@@ -845,6 +879,7 @@ function boardRide() {
 
 function exitRide() {
   if (world.boarding || world.renderer.xr.isPresenting) return;
+  showSpeedControl(false);
   if (appState.isPlaying) togglePlay();
   audio.update(0, 0, false, false);
   setPanelOpen(false);
@@ -855,7 +890,7 @@ function exitRide() {
 
 const station = createStation({
   world, state: appState, load: loadPreset, chooseLibrary, board: boardRide, exit: exitRide,
-  setSpeed: setRideSpeed, settings: setPanelOpen, colors: colorMap, showStatus
+  settings: setPanelOpen, colors: colorMap, showStatus
 });
 world.setBoarding(true);
 world.renderer.xr.addEventListener('sessionstart', boardRide);
@@ -872,7 +907,7 @@ function togglePlay() {
 ui.btnPlay.addEventListener('click', togglePlay);
 ui.btnRestart.addEventListener('click', () => {
   rewindRide();
-  appState.ride.speed = 16.0 * appState.speedMultiplier;
+  resetCartSpeed();
   if (!appState.isPlaying) togglePlay();
 });
 
@@ -914,7 +949,13 @@ window.addEventListener('drop', (e) => {
 
 // Keyboard Shortcuts
 window.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (document.querySelector('dialog[open]')) return;
+  if (e.code === 'Escape' && speedToggle.getAttribute('aria-expanded') === 'true') {
+    showSpeedControl(false);
+    speedToggle.focus({ preventScroll: true });
+    return;
+  }
+  if ((e.target.tagName === 'INPUT' && e.target !== rideSpeed) || e.target.tagName === 'SELECT') return;
   if (e.code === 'Escape') {
     if (!ui.controlPanel.classList.contains('hidden')) setPanelOpen(false);
     else exitRide();
@@ -1002,7 +1043,7 @@ world.renderer.setAnimationLoop((now) => {
   const zoomParam = parseFloat(params.get('zoom'));
   if (zoomParam >= 0.55 && zoomParam <= 3) world.setRideZoom(zoomParam);
 
-  setRideSpeed(speedParam >= 0.2 && speedParam <= 3.5 ? speedParam : appState.speedMultiplier);
+  setRideSpeed(speedParam >= speedSlider.min && speedParam <= speedSlider.max ? speedParam : appState.speedMultiplier);
   if (!Number.isNaN(loopParam) && loopParam >= 0 && loopParam <= 240) {
     appState.helixLoopScale = loopParam / 100;
     ui.helixLoopSlider.value = String(loopParam);
