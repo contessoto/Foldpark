@@ -25,7 +25,7 @@
   border: var(--rule); font-weight: 650; cursor: pointer; border-radius: 30px;
   transition: border-color .16s, background .16s, transform .16s;
 }
-#top-hud button[hidden], .boarding #top-hud :is(#btn-scenery, #exit-ride, #btn-chromosome-picker),
+#top-hud button[hidden], .boarding #top-hud :is(#btn-ride-camera, #btn-scenery, #exit-ride, #btn-chromosome-picker),
 #choices #more-circuits[hidden] { display:none; }
 #top-hud .top-actions { gap: 9px; align-items: center; }
 #top-hud .top-actions button.icon-btn { width: 42px; height: 42px; min-width:0; padding: 0; backdrop-filter: blur(12px); font-size: 14px; }
@@ -33,7 +33,7 @@
 #top-hud .top-actions :is(#btn-share,#btn-audio)::before { content: none; }
 #btn-audio:not(.active) svg:last-child, #btn-audio.active svg:first-child,
 :root:not(:fullscreen) #btn-fullscreen svg:last-child, :root:fullscreen #btn-fullscreen svg:first-child { display: none; }
-#top-hud :is(button#btn-toggle-ui[aria-expanded=true], button#btn-audio.active) { color: var(--orange); border-color: var(--orange); }
+#top-hud :is(button#btn-toggle-ui[aria-expanded=true], button#btn-ride-camera[aria-pressed=true], button#btn-audio.active) { color: var(--orange); border-color: var(--orange); }
 :is(#station,#top-hud,#choices) svg { width: 18px; height: 18px; flex: none; }
 .boarding #top-hud { inset: clamp(18px, 3.8vh, 44px) var(--edge) auto; display: flex; justify-content: flex-start; gap: clamp(24px, 3vw, 56px); }
 .boarding .brand-pill { background: none; backdrop-filter: none; padding:0; gap:10px; border: none; }
@@ -243,6 +243,7 @@
   body:not(.boarding) #top-hud #btn-motion-look { right:0; min-height:35px; }
 }
 @media (max-width:375px) {
+  body:not(.boarding) #top-hud .brand-title { font-size:clamp(14px, 4.4vw, 16px); }
   #station button.dock-choice { gap:5px; }
   .dock-choice strong { font-size:13px; }
   .dock-speed strong { font-size:15px; }

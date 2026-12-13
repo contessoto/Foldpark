@@ -1077,11 +1077,13 @@ export class CoasterWorld {
       if (this.rideCamera.parent !== this.scene) {
         this.scene.add(this.rideCamera);
       }
-      // This offset stays behind and above the car, including on tight helix loops.
       this.chaseStepPosition.copy(this.chasePosition);
       this.chaseStepOrientation.copy(this.chaseOrientation);
-      this.chasePosition.set(0, 3.1, 5.8).applyQuaternion(this.seatOrientation).add(leadSample.position);
-      this.chaseOrientation.copy(this.seatOrientation).multiply(this.chasePitch);
+      // Aim at the lead car from the rear car's heading. Looking ahead from the
+      // front seat puts the camera behind the rails on tight helix loops.
+      sampleSeatFrame(this.track, this.seatFrames, uTrail, this.chaseOrientation, 0);
+      this.chasePosition.set(0, 3.1, 5.8).applyQuaternion(this.chaseOrientation).add(leadSample.position);
+      this.chaseOrientation.multiply(this.chasePitch);
       if (this.lastRideMode !== 'chase' || (dt <= 0 && u !== this.lastRideU)) {
         this.rideCamera.position.copy(this.chasePosition);
         this.chaseViewOrientation.copy(this.chaseOrientation);

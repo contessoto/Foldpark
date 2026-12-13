@@ -22,9 +22,9 @@ export function buildSeatFrames(track) {
   return frames;
 }
 
-export function sampleSeatFrame(track, frames, progress, output) {
+export function sampleSeatFrame(track, frames, progress, output, lookAhead = track.chain.isChromosome ? 1.0 : 0.55) {
   const chromatin = track.chain.isChromosome;
-  const ahead = progress + (chromatin ? 1.0 : 0.55) / track.totalLength;
+  const ahead = progress + lookAhead / track.totalLength;
   const u = track.closeLoop ? MathUtils.euclideanModulo(ahead, 1) : MathUtils.clamp(ahead, 0, 1);
   const f = u * (track.closeLoop ? track.M : track.M - 1);
   const i = Math.floor(f), next = track.closeLoop ? (i + 1) % track.M : Math.min(i + 1, track.M - 1);

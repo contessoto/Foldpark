@@ -1,5 +1,5 @@
 import { createIcons, ArrowLeft, ArrowRight, Check, ChevronDown, Dna, Focus, Gauge, LayoutGrid, Maximize,
-  Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, Volume2, VolumeX } from 'lucide';
+  Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX } from 'lucide';
 import { CARTS } from './rideVehicles.js';
 import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
 
@@ -33,7 +33,7 @@ const labels = { HELIX: 'α-helix', SHEET: 'β-sheet', DNA: 'Nucleic acid', LOOP
 
 export function createStation({ world, state, load, chooseLibrary, board, exit, settings, colors, showStatus }) {
   createIcons({icons: { ArrowLeft, ArrowRight, Check, ChevronDown, Dna, Focus, Gauge, LayoutGrid, Maximize,
-    Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, Volume2, VolumeX },
+    Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX },
     attrs: { 'aria-hidden': 'true', 'stroke-width': 1.85 }});
   const dialog = el('choices');
   const grid = el('choice-grid');

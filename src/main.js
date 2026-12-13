@@ -90,6 +90,7 @@ const ui = {
   btnPhysicsMode: document.getElementById('btn-physics-mode'),
   btnCloseLoop: document.getElementById('btn-close-loop'),
   camBtns: Array.from(document.querySelectorAll('.cam-btn')),
+  btnRideCamera: document.getElementById('btn-ride-camera'),
   btnWebXR: document.getElementById('btn-webxr'),
   btnResetLook: document.getElementById('btn-reset-look'),
   btnMotionLook: document.getElementById('btn-motion-look'),
@@ -661,6 +662,8 @@ ui.btnCloseLoop.addEventListener('click', () => {
 
 function setCameraMode(mode, { fromControl = false } = {}) {
   appState.rideView = mode;
+  ui.btnRideCamera.setAttribute('aria-pressed', String(mode === 'chase'));
+  ui.btnRideCamera.title = mode === 'chase' ? 'Switch to first person (1)' : 'Switch to third person (2)';
   ui.camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
   if (world.boarding) return;
   world.setCameraMode(mode);
@@ -671,6 +674,10 @@ function setCameraMode(mode, { fromControl = false } = {}) {
     ui.btnToggleUI.focus({ preventScroll: true });
   }
 }
+
+ui.btnRideCamera.addEventListener('click', () => {
+  setCameraMode(appState.rideView === 'chase' ? 'cockpit' : 'chase');
+});
 
 ui.camBtns.forEach(btn => {
   btn.addEventListener('click', () => setCameraMode(btn.dataset.cam, { fromControl: true }));

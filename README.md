@@ -14,8 +14,9 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 
 1. Choose **Proteins** or **Chromosomes**, then **Browse circuits**. Drag to rotate the structure and scroll to zoom. Try the pink α-helices in [myoglobin](https://contessotolab.org/foldpark/) or follow the genomic intervals along [chromosome 22 in A673](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule).
 2. Open **Cart** to choose Comet, Pulse, Nova, the Skylark jet or the Orbit space capsule. Pick a background under **Scenery**. Foldpark starts with Comet in Cellular Drift at 0.65× unless a shared link specifies other settings.
-3. Select **Board ride**. Drag the orange **Speed** slider at the bottom to slow down or speed up during the ride. Press **Space** to pause or resume, **R** to restart and **Esc** to return to the overview.
-4. Choose **Share** to get a link and QR code with your ride settings. For a poster that opens the home screen, download the general Foldpark QR code as [PNG](https://contessotolab.org/software/foldpark-qr.png) or [SVG](https://contessotolab.org/software/foldpark-qr.svg).
+3. Select **Board ride**. Tap the camera icon at the top right to switch between the front seat (**1**) and a view behind the cart (**2**). The icon turns orange in third person.
+4. Drag the orange **Speed** slider at the bottom to slow down or speed up during the ride. Press **Space** to pause or resume, **R** to restart and **Esc** to return to the overview.
+5. Choose **Share** to get a link and QR code with your ride settings. For a poster that opens the home screen, download the general Foldpark QR code as [PNG](https://contessotolab.org/software/foldpark-qr.png) or [SVG](https://contessotolab.org/software/foldpark-qr.svg).
 
 ## On a phone
 
