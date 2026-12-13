@@ -1,4 +1,7 @@
 import { createStation } from './boarding.js';
+import { createExplorer } from './explorer.js';
+import { createGuidedRide } from './guidedRide.js';
+import { nextRideCamera } from './rideCamera.js';
 import { parseStructureText, getResidueFullName } from './pdbParser.js';
 import { buildCoasterTrack, sampleTrackAtU, stepCoasterPhysics } from './coasterMath.js';
 import { CoasterWorld } from './coasterScene.js';
@@ -135,7 +138,11 @@ function showStatus(msg, isError = false, autoHideMs = 4200) {
 
 function buildShareableURL() {
   const url = new URL(window.location.href);
-  for (const key of ['pdb', 'chromosome', 'encode', 'trajectory']) url.searchParams.delete(key);
+  for (const key of ['pdb', 'chromosome', 'encode', 'trajectory', 'tour', 'partner']) url.searchParams.delete(key);
+  if (guide.stopNumber) {
+    url.searchParams.set('tour', guide.stopNumber);
+    if (guide.onPartner) url.searchParams.set('partner', '1');
+  }
   if (appState.encodeRide) {
     url.searchParams.set('encode', appState.sourceCode);
     url.searchParams.set('trajectory', appState.encodeRide.trajectory.id);
@@ -226,6 +233,8 @@ function syncStructureControls() {
   setClosedCircuit(appState.closeLoop);
 }
 
+let linkedStop = Number(new URLSearchParams(location.search).get('tour'));
+
 function acceptStructure(structure, sourceCode, title, preferredChain = null, encodeRide = null) {
   appState.structure = structure;
   appState.sourceCode = sourceCode;
@@ -245,6 +254,13 @@ function acceptStructure(structure, sourceCode, title, preferredChain = null, en
   syncStructureControls();
   populateChainDropdown(structure, preferredChain);
   rebuildCoaster(true);
+  // A shared tour stop opens paused. Ordinary ride links always start at the station.
+  if (Number.isInteger(linkedStop) && linkedStop > 0 && linkedStop <= 5 && sourceCode && world.boarding) {
+    const params = new URLSearchParams(location.search);
+    boardRide({ guided: true, stop: linkedStop, partner: params.get('partner') === '1' });
+    if (params.has('cam')) setCameraMode(stationCamera);
+  }
+  linkedStop = null;
 }
 
 function refreshChromatinLegend(chain) {
@@ -304,6 +320,8 @@ function rebuildCoaster(resetPosition = false) {
   });
 
   world.rebuildSceneForTrack(appState.structure, appState.track);
+  if (guide.active) guide.end();
+  explorer.setTrack(appState.track);
 
   const ch = appState.track.chain;
   contactMap.setChain(ch);
@@ -660,13 +678,28 @@ ui.btnCloseLoop.addEventListener('click', () => {
   rebuildCoaster(false);
 });
 
+const cameraNames = { cockpit: 'First person', chase: 'Third person', orbit: 'Global view', stereo: 'Stereo VR' };
+const cameraNotice = document.getElementById('camera-notice');
+let noticeTimeout, stationCamera = appState.rideView;
+
 function setCameraMode(mode, { fromControl = false } = {}) {
   appState.rideView = mode;
-  ui.btnRideCamera.setAttribute('aria-pressed', String(mode === 'chase'));
-  ui.btnRideCamera.title = mode === 'chase' ? 'Switch to first person (1)' : 'Switch to third person (2)';
+  if (fromControl || world.boarding) stationCamera = mode;
+  const name = cameraNames[mode];
+  const hint = name + ' · Switch to ' + cameraNames[nextRideCamera(mode)] + ' (C)';
+  ui.btnRideCamera.dataset.view = mode;
+  ui.btnRideCamera.setAttribute('aria-label', 'Switch camera. ' + hint);
+  ui.btnRideCamera.title = hint;
   ui.camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
   if (world.boarding) return;
   world.setCameraMode(mode);
+  if (fromControl) {
+    clearTimeout(noticeTimeout);
+    cameraNotice.textContent = name;
+    cameraNotice.style.top = document.getElementById('top-hud').getBoundingClientRect().bottom + 12 + 'px';
+    cameraNotice.classList.add('visible');
+    noticeTimeout = setTimeout(() => cameraNotice.classList.remove('visible'), 1300);
+  }
   if (mode === 'orbit') {
     world.frameParkOverview();
   } else if (mode === 'cockpit' && fromControl && compactRideScreen.matches && !ui.controlPanel.classList.contains('hidden')) {
@@ -676,7 +709,7 @@ function setCameraMode(mode, { fromControl = false } = {}) {
 }
 
 ui.btnRideCamera.addEventListener('click', () => {
-  setCameraMode(appState.rideView === 'chase' ? 'cockpit' : 'chase');
+  setCameraMode(nextRideCamera(appState.rideView), { fromControl: true });
 });
 
 ui.camBtns.forEach(btn => {
@@ -867,31 +900,44 @@ world.renderer.domElement.addEventListener('pointerdown', (event) => {
 });
 
 function rewindRide() {
-  appState.ride.u = 0;
-  if (appState.track) updateTelemetryHUD(world.updateCartAndCamera(0));
+  if (guide.active) guide.end();
+  seek(0);
 }
 
-function boardRide() {
+function seek(u) {
+  appState.ride.u = u;
+  if (appState.track) updateTelemetryHUD(world.updateCartAndCamera(u));
+}
+
+function boardRide({ guided = false, start = 0, stop = 1, partner = false } = {}) {
   if (!appState.track || !world.boarding || document.getElementById('board-ride').disabled) return;
   setPanelOpen(false);
+  explorer.leave();
   document.body.classList.remove('boarding');
   world.setBoarding(false);
   setCameraMode(appState.rideView);
   drawSecondaryStructureStrip(appState.track);
   resetCartSpeed();
   world.resetCockpitLook();
-  rewindRide();
-  togglePlay();
+  if (guided) guide.start(stop, partner);
+  else {
+    seek(start);
+    setPlaying(true);
+  }
 }
 
 function exitRide() {
   if (world.boarding || world.renderer.xr.isPresenting) return;
+  cameraNotice.classList.remove('visible');
+  if (guide.active) guide.end();
   showSpeedControl(false);
   if (appState.isPlaying) togglePlay();
   audio.update(0, 0, false, false);
   setPanelOpen(false);
   document.body.classList.add('boarding');
   world.setBoarding(true);
+  setCameraMode(stationCamera);
+  explorer.enter();
   rewindRide();
 }
 
@@ -899,12 +945,20 @@ const station = createStation({
   world, state: appState, load: loadPreset, chooseLibrary, board: boardRide, exit: exitRide,
   settings: setPanelOpen, colors: colorMap, showStatus
 });
+const explorer = createExplorer(world, colorMap, start => boardRide({ start }));
+const guide = createGuidedRide({ world, state: appState, seek, setCameraMode, setPlaying });
+document.getElementById('start-tour').onclick = () => boardRide({ guided: true });
 world.setBoarding(true);
 world.renderer.xr.addEventListener('sessionstart', boardRide);
 
 function togglePlay() {
   if (world.boarding) return boardRide();
-  appState.isPlaying = !appState.isPlaying;
+  setPlaying(!appState.isPlaying);
+}
+
+function setPlaying(playing) {
+  appState.isPlaying = playing;
+  if (playing && guide.active) guide.travel();
   if (appState.isPlaying && !appState.closeLoop && appState.ride.u >= 0.998) {
     rewindRide();
   }
@@ -924,12 +978,12 @@ function scrubToPointer(clientX) {
   if (!appState.track) return;
   const rect = ui.ssBarContainer.getBoundingClientRect();
   const frac = Math.max(0, Math.min(0.9999, (clientX - rect.left) / Math.max(1, rect.width)));
-  appState.ride.u = frac;
-  const sample = world.updateCartAndCamera(appState.ride.u);
-  updateTelemetryHUD(sample);
+  if (guide.active) guide.end();
+  seek(frac);
 }
 
 ui.ssBarContainer.addEventListener('pointerdown', (e) => {
+  if (guide.active && guide.selectMarker(e.clientX)) return;
   scrubbing = true;
   scrubToPointer(e.clientX);
 });
@@ -965,6 +1019,8 @@ window.addEventListener('keydown', (e) => {
   if ((e.target.tagName === 'INPUT' && e.target !== rideSpeed) || e.target.tagName === 'SELECT') return;
   if (e.code === 'Escape') {
     if (!ui.controlPanel.classList.contains('hidden')) setPanelOpen(false);
+    else if (explorer.hasSelection) explorer.clearSelection();
+    else if (guide.active) guide.end();
     else exitRide();
   } else if (e.code === 'Space') {
     if (e.target.closest('button, a')) return;
@@ -974,12 +1030,14 @@ window.addEventListener('keydown', (e) => {
     rewindRide();
   } else if (e.code === 'KeyH') {
     togglePanel();
+  } else if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !world.boarding) {
+    ui.btnRideCamera.click();
   } else if (e.key === '1') {
     setCameraMode('cockpit', { fromControl: true });
   } else if (e.key === '2') {
-    setCameraMode('chase');
+    setCameraMode('chase', { fromControl: true });
   } else if (e.key === '3') {
-    setCameraMode('orbit');
+    setCameraMode('orbit', { fromControl: true });
   } else if (e.key === '4') {
     setCameraMode('stereo');
   }
@@ -1009,14 +1067,12 @@ world.renderer.setAnimationLoop((now) => {
   if (appState.track) {
     let sample;
     if (appState.isPlaying && !scrubbing) {
+      const priorU = appState.ride.u;
       const { reachedEnd } = stepCoasterPhysics(appState.track, appState.ride, dt, {
         speedMultiplier: appState.speedMultiplier,
         physicsMode: appState.physicsMode
       });
-      if (reachedEnd && !appState.closeLoop) {
-        appState.isPlaying = false;
-        ui.btnPlay.textContent = '▶';
-      }
+      if (!guide.advance(priorU) && reachedEnd && !appState.closeLoop) setPlaying(false);
       sample = world.updateCartAndCamera(appState.ride.u, dt);
     } else {
       sample = world.updateCartAndCamera(appState.ride.u);

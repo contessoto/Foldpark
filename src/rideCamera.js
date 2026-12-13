@@ -1,5 +1,11 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
+export function nextRideCamera(mode) {
+  if (mode === 'cockpit') return 'chase';
+  if (mode === 'chase') return 'orbit';
+  return 'cockpit';
+}
+
 // Filter rotations along distance on the track. Seeking or changing speed then gives
 // the same seat orientation at a given point, including through a full inversion.
 export function buildSeatFrames(track) {

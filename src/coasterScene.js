@@ -4,6 +4,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { buildSeatFrames, sampleSeatFrame } from './rideCamera.js';
+import { OrbitLocator } from './orbitLocator.js';
 import { MotionLook } from './motionLook.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WORLD_SCALE, sampleTrackAtU } from './coasterMath.js';
@@ -213,7 +214,8 @@ export class CoasterWorld {
     this.envGroup = new THREE.Group();
     this.trackGroup = new THREE.Group();
     this.chromosomeMap = new THREE.Group();
-    this.scene.add(this.chromosomeMap);
+    this.cartLocator = new OrbitLocator(this.renderer.getPixelRatio());
+    this.scene.add(this.chromosomeMap, this.cartLocator);
     this.molecularGroup = new THREE.Group();
     this.supportsGroup = new THREE.Group();
     this.landmarksGroup = new THREE.Group();
@@ -273,10 +275,14 @@ export class CoasterWorld {
       this.motionLook.setSuspended(this.cameraMode === 'orbit');
       this.onResize();
     });
-    const panel = document.getElementById('control-panel');
-    if (panel) new MutationObserver(() => {
-      if (this.track?.chain.isChromosome && this.cameraMode === 'orbit') this.frameParkOverview();
-    }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    // The map and guide settle above the timeline after layout. Watch their
+    // placement, not their live readouts, so panning is not reset mid-ride.
+    const refit = new MutationObserver(() => {
+      if (!this.boarding && this.cameraMode === 'orbit') this.frameParkOverview();
+    });
+    for (const el of document.querySelectorAll('#control-panel, #contact-map, #contact-plot, #ride-guide')) {
+      refit.observe(el, { attributeFilter: ['class', 'hidden', 'style'] });
+    }
   }
 
   async toggleVRSession() {
@@ -550,6 +556,7 @@ export class CoasterWorld {
   rebuildSceneForTrack(structure, track) {
     this.structure = structure;
     this.track = track;
+    this.contactPair = null;
     this.seatFrames = buildSeatFrames(track);
     this.lastRideMode = null;
 
@@ -863,9 +870,11 @@ export class CoasterWorld {
     }
 
     // B. Other polymer chains in multi-chain complexes (e.g. Histone octamer in 1AOI, dimer partner in 1TIM!)
+    this.otherChainPoints = [];
     structure.chains.forEach((ch, cIdx) => {
       if (ch.id === track.chain.id || ch.residues.length < 4) return;
       const pts = ch.residues.map(r => track.toWorld(r));
+      for (const point of pts) this.otherChainPoints.push(point);
       if (ch.isChromosome) {
         const reference = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints(pts),
@@ -1036,7 +1045,7 @@ export class CoasterWorld {
   }
 
   applyVisibilityFlags() {
-    this.previewRails.visible = !!this.boarding;
+    this.previewRails.visible = this.boarding && !this.sourcePreview;
     this.leadCar.visible = this.landmarksGroup.visible = this.molecularGroup.visible = !this.boarding;
     this.supportsGroup.visible = this.showSupports && !this.boarding;
     this.trailCar.visible = !this.boarding;
@@ -1118,14 +1127,25 @@ export class CoasterWorld {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
 
-    const orbitingChromosome = !this.renderer.xr.isPresenting && this.cameraMode === 'orbit' && this.track?.chain.isChromosome;
-    const metersPerPixel = orbitingChromosome
+    const orbiting = !this.renderer.xr.isPresenting && this.cameraMode === 'orbit' && !!this.track;
+    const sourcePreview = this.boarding && this.sourcePreview;
+    const distant = orbiting && this.controls.getDistance() >= this.overviewDistance * 0.65;
+    const metersPerPixel = orbiting
       ? 2 * this.controls.getDistance() * Math.tan(THREE.MathUtils.degToRad(this.orbitCamera.fov / 2)) / h : 0;
-    this.chromosomeMap.visible = orbitingChromosome && (this.boarding ||
+    this.chromosomeMap.visible = !sourcePreview && orbiting && this.track.chain.isChromosome && (this.boarding ||
       2 * RAIL_HALF_GAUGE / metersPerPixel < 2.8 ||
-      (this.track.nRes >= 80 && this.controls.getDistance() >= this.chromosomeOverviewDistance * 0.82)
+      (this.track.nRes >= 80 && this.controls.getDistance() >= this.overviewDistance * 0.82)
     );
-    this.trackGroup.visible = !this.boarding && !this.chromosomeMap.visible;
+    // Use the legible station rails from afar. Restore the detailed track as the
+    // rider zooms in for a closer look, or returns to an on-board camera.
+    this.previewRails.visible = this.boarding ? !sourcePreview : distant && !this.track.chain.isChromosome;
+    this.trackGroup.visible = !this.boarding && !this.previewRails.visible && !this.chromosomeMap.visible;
+    this.landmarksGroup.visible = !this.boarding && !distant;
+    this.supportsGroup.visible = this.showSupports && !this.boarding && !distant;
+    this.cartLocator.visible = orbiting && !this.boarding;
+    if (this.cartLocator.visible && !this.contactPair) {
+      this.cartLocator.follow(this.track, this.lastRideU, this.leadCar.position, metersPerPixel);
+    }
 
     if (this.renderer.xr.isPresenting) {
       this.renderer.render(this.scene, this.headsetCamera);
@@ -1172,34 +1192,74 @@ export class CoasterWorld {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, w, h);
     } else if (this.cameraMode === 'orbit') {
-      this.controls.update();
+      this.controls.update(dt);
+      if (this.cartLocator.visible && this.contactPair) {
+        this.cartLocator.showPair(this.contactPair, this.orbitCamera, w, h);
+      }
       this.renderer.render(this.scene, this.orbitCamera);
     } else {
       this.renderer.render(this.scene, this.rideCamera);
     }
   }
 
-  _frameStation(camera) {
-    const stage = document.getElementById('park-stage').getBoundingClientRect();
+  _rideViewport(w, h) {
+    const box = id => document.getElementById(id)?.getBoundingClientRect();
+    let left = 15, right = w - 15;
+    let top = box('top-hud').bottom + 14;
+    let bottom = box('bottom-scrubber').top - 14;
+    const panel = box('control-panel');
+    if (panel.width && panel.right < w * 0.65) left = panel.right + 14;
+    // Frame beside overlay cards on desktop, above them on portrait phones.
+    for (const id of ['ride-guide', 'contact-map']) {
+      const card = box(id);
+      if (!card || card.height <= 60) continue;
+      if (card.top - top > Math.max(110, right - left - card.width)) {
+        bottom = Math.min(bottom, card.top - (id === 'contact-map' ? 28 : 14));
+      } else if (right - left - card.width > 80) {
+        if (id === 'ride-guide') left = Math.max(left, card.right + 14);
+        else right = Math.min(right, card.left - 14);
+      }
+    }
+    const picker = box('btn-chromosome-picker');
+    if (picker.height && picker.right > left) {
+      if (right - picker.right > bottom - top) left = picker.right + 10;
+      else if (bottom - picker.bottom > 100) top = picker.bottom + 8;
+    }
+    return { left, right, top, bottom, width: right - left, height: bottom - top };
+  }
+
+  frameParkOverview() {
+    if (!this.parkCenter) return;
+    const camera = this.orbitCamera;
     const w = this.container.clientWidth, h = this.container.clientHeight;
-    if (!stage.width || !stage.height) return;
+    const stage = this.boarding ? document.getElementById('park-stage').getBoundingClientRect() : this._rideViewport(w, h);
+    if (stage.width <= 0 || stage.height <= 0) return;
     // Fit projected bounds in the free space between the title and the controls.
     // Show the barrel and the smaller globular folds broadside to the rider.
     const angles = {
       '1UBQ': [-.87, -.33, .36], '1EMA': [.55, -.20, -.81], '1CLL': [.98, -.20, .07],
       '1HK0': [.98, -.20, -.08], '1AOI': [-.42, -.33, -.85], '1TIM': [-.76, -.20, .62]
     };
-    const angle = !this.track.chain.isChromosome && angles[this.structure.pdbId];
+    const angle = this.track.chain.isChromosome
+      ? (!this.boarding && [.85, .65, .85]) : angles[this.structure.pdbId];
     const back = new THREE.Vector3(...(angle || [.72, -.23, 1])).normalize();
     const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
     const up = new THREE.Vector3().crossVectors(back, right);
     const f = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     const delta = new THREE.Vector3();
+    let points = this.track.points;
+    if (this.boarding) {
+      if (this.sourcePreview) points = this.track.rawPoints;
+    } else {
+      if (this.showAtoms) points = points.concat(this.track.rawPoints);
+      if (this.showOtherChains) points = points.concat(this.otherChainPoints);
+    }
+    const center = points === this.track.points ? this.parkCenter : new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
     let distance = 12, cx = 0, cy = 0;
     for (let pass = 0; pass < 4; pass++) {
       let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
-      for (const point of this.track.points) {
-        delta.subVectors(point, this.parkCenter);
+      for (const point of points) {
+        delta.subVectors(point, center);
         const z = delta.dot(back);
         const x = delta.dot(right), y = delta.dot(up);
         if (!pass) {
@@ -1216,57 +1276,17 @@ export class CoasterWorld {
       if (pass < 3) distance *= 1 + 0.67 * (1.04 * Math.max((xmax-xmin)/stage.width, (ymax-ymin)/stage.height) - 1);
     }
     camera.setViewOffset(w, h, (w-stage.left-stage.right)/2 + cx, (h-stage.top-stage.bottom)/2 - cy, w, h);
-    for (const line of this.chromosomeMap.children) {
-      const width = THREE.MathUtils.clamp(stage.width / (this.track.nRes < 500 ? 75 : 180), 2, 8);
-      line.material.linewidth = line.material.vertexColors ? width : 1.6;
-    }
+    if (this.boarding) {
+      for (const line of this.chromosomeMap.children) {
+        const width = THREE.MathUtils.clamp(stage.width / (this.track.nRes < 500 ? 75 : 180), 2, 8);
+        line.material.linewidth = line.material.vertexColors ? width : 1.6;
+      }
+    } else this.overviewDistance = distance;
     this.controls.maxDistance = Math.max(600, distance * 2);
     camera.far = Math.max(2500, this.controls.maxDistance + 2 * this.parkRadius);
     camera.updateProjectionMatrix();
-    this.controls.target.copy(this.parkCenter);
-    camera.position.copy(this.parkCenter).addScaledVector(back, distance);
-    this.controls.update();
-  }
-
-  frameParkOverview() {
-    if (!this.parkCenter) return;
-    const camera = this.orbitCamera;
-    if (this.boarding) return this._frameStation(camera);
-    if (this.track.chain.isChromosome) {
-      const w = this.container.clientWidth, h = this.container.clientHeight;
-      const panel = document.getElementById('control-panel').getBoundingClientRect();
-      const left = panel.width && panel.right < w * 0.65 ? panel.right + 12 : 10;
-      const right = w - 10;
-      const top = document.getElementById('top-hud').getBoundingClientRect().bottom + 8;
-      const bottom = document.getElementById('bottom-scrubber').getBoundingClientRect().top - 8;
-      // Shift the optical center into the unobscured canvas, maintaining correct pan and rotation.
-      camera.setViewOffset(w, h, (w - left - right) / 2, (h - top - bottom) / 2, w, h);
-      const backward = new THREE.Vector3(0.85, 0.65, 0.85).normalize();
-      const rightAxis = new THREE.Vector3().crossVectors(camera.up, backward).normalize();
-      const upAxis = new THREE.Vector3().crossVectors(backward, rightAxis);
-      const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const tanXAvailable = tanY * Math.max(0.1, (right - left) / h) * 0.90;
-      const tanYAvailable = tanY * Math.max(0.1, (bottom - top) / h) * 0.90;
-      const local = new THREE.Vector3();
-      let distance = 12;
-      for (const p of this.track.points) {
-        local.subVectors(p, this.parkCenter);
-        distance = Math.max(distance, local.dot(backward) + Math.max(
-          Math.abs(local.dot(rightAxis)) / tanXAvailable, Math.abs(local.dot(upAxis)) / tanYAvailable));
-      }
-      this.chromosomeOverviewDistance = distance;
-      this.controls.maxDistance = Math.max(600, distance * 2);
-      camera.far = Math.max(2500, this.controls.maxDistance + 2 * this.parkRadius);
-      camera.updateProjectionMatrix();
-      camera.position.copy(this.parkCenter).addScaledVector(backward, distance);
-    } else {
-      camera.far = 2500;
-      camera.clearViewOffset();
-      this.controls.maxDistance = 600;
-      const r = Math.max(25, this.parkRadius * 1.65);
-      camera.position.set(this.parkCenter.x + r * 0.85, this.parkCenter.y + r * 0.65, this.parkCenter.z + r * 0.85);
-    }
-    this.controls.target.copy(this.parkCenter);
+    this.controls.target.copy(center);
+    camera.position.copy(center).addScaledVector(back, distance);
     this.controls.update();
   }
 
@@ -1276,7 +1296,7 @@ export class CoasterWorld {
     if (!w || !h || this.renderer.xr.isPresenting) return;
     this.renderer.setSize(w, h);
     this.orbitCamera.aspect = w / h;
-    if (this.boarding || this.track?.chain.isChromosome) this.frameParkOverview();
+    if (this.cameraMode === 'orbit') this.frameParkOverview();
     else this.orbitCamera.updateProjectionMatrix();
     this.rideCamera.aspect = w / h;
     this.rideCamera.updateProjectionMatrix();

@@ -11,6 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./foldpark.svg" />
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/boarding.css" />
+  <link rel="stylesheet" href="./src/explore.css" />
 </head>
 <body class="boarding">
   <div id="viewport"></div>
@@ -33,17 +34,28 @@
         <div class="circuit-facts"><strong id="circuit-source"></strong><span id="circuit-details"></span></div>
         <p id="circuit-description"></p>
         <div id="circuit-legend"></div>
+        <div id="source-caption"></div>
       </div>
       <nav class="circuit-nav" aria-label="Circuit selection">
         <button id="previous-circuit" aria-label="Previous circuit"><i data-lucide="arrow-left"></i></button>
         <button id="next-circuit" aria-label="Next circuit"><i data-lucide="arrow-right"></i></button>
-        <button id="browse-circuits" aria-haspopup="dialog"><i data-lucide="layout-grid"></i>Browse circuits</button>
+        <button id="browse-circuits" aria-label="Browse circuits" aria-haspopup="dialog"><i data-lucide="layout-grid"></i>Circuits</button>
+        <button id="start-tour" type="button" disabled><i data-lucide="route"></i>Guided tour</button>
       </nav>
     </section>
     <div id="park-stage"></div>
     <div id="view-hint">
-      <span><i data-lucide="mouse"></i> Drag to rotate <b>·</b> Scroll to zoom</span>
+      <div id="model-view" role="group" aria-label="Structure preview">
+        <button type="button" id="view-track" aria-pressed="true"><i data-lucide="spline"></i>Track</button>
+        <button type="button" id="view-source" aria-pressed="false"><i data-lucide="atom"></i>Structure</button>
+      </div>
+      <span><i data-lucide="mouse"></i> Drag to rotate <b>·</b> Click to explore</span>
+      <button type="button" id="spin-circuit" aria-pressed="false" aria-label="Auto-rotate" title="Auto-rotate"><i data-lucide="rotate-3d"></i></button>
       <button id="center-circuit" aria-label="Reset overview" title="Reset overview"><i data-lucide="focus"></i></button>
+    </div>
+    <div id="station-pin" hidden>
+      <button type="button" id="ride-here"><span id="pin-name"></span><strong>Ride from here <i data-lucide="arrow-right"></i></strong></button>
+      <button type="button" aria-label="Clear selection" id="clear-pin"><i data-lucide="x"></i></button>
     </div>
     <section id="ride-dock" aria-label="Ride options">
       <button id="board-ride" disabled><i data-lucide="play"></i> Board ride</button>
@@ -102,7 +114,7 @@
     </div>
 
     <div class="top-actions">
-      <button id="btn-ride-camera" type="button" class="icon-btn" aria-label="Third-person view" aria-pressed="false" title="Switch to third person (2)"><i data-lucide="switch-camera"></i></button>
+      <button id="btn-ride-camera" type="button" class="icon-btn" aria-label="Switch camera" aria-keyshortcuts="C" title="Switch camera (C)"><i data-lucide="switch-camera"></i><i data-lucide="orbit"></i></button>
       <button id="btn-scenery" type="button" class="icon-btn" aria-label="Scenery" title="Choose scenery" aria-haspopup="dialog" aria-controls="scenery-picker"><i data-lucide="mountain"></i></button>
       <button id="btn-audio" class="icon-btn" aria-label="Sound" aria-pressed="false" title="Turn sound on"><i data-lucide="volume-x"></i><i data-lucide="volume-2"></i></button>
       <button id="btn-fullscreen" class="icon-btn" aria-label="Full screen" title="Full screen"><i data-lucide="maximize"></i><i data-lucide="minimize"></i></button>
@@ -111,6 +123,26 @@
     </div>
     <button id="btn-chromosome-picker" type="button" class="icon-btn" aria-controls="chromosome-library" hidden>Choose chromosome</button>
   </header>
+  <div id="camera-notice" role="status"></div>
+  <section id="ride-guide" aria-label="Guided tour" hidden>
+    <div class="guide-bar">
+      <i data-lucide="route"></i>
+      <span id="guide-counter"></span>
+      <div id="guide-stops" role="group" aria-label="Tour stops"></div>
+      <button type="button" id="guide-close" aria-label="End guided tour" title="End guided tour"><i data-lucide="x"></i></button>
+    </div>
+    <div id="guide-info" aria-live="polite">
+      <div class="guide-heading"><h2 id="guide-title"></h2><span id="guide-label"></span></div>
+      <p id="guide-copy"></p>
+      <button type="button" id="guide-pair" hidden></button>
+    </div>
+    <div class="guide-actions">
+      <button type="button" id="guide-back" aria-label="Previous stop"><i data-lucide="arrow-left"></i></button>
+      <button type="button" id="guide-next">Next stop <i data-lucide="arrow-right"></i></button>
+      <button type="button" id="guide-play"><i data-lucide="play"></i><span>Ride</span></button>
+    </div>
+    <button type="button" id="guide-skip" hidden><i data-lucide="route"></i><span></span><i data-lucide="arrow-right"></i></button>
+  </section>
   <dialog id="share-ride" aria-labelledby="share-title">
     <header class="scenery-heading">
       <h2 id="share-title">Share this ride</h2>
@@ -303,6 +335,7 @@
         <label class="tiny-label" for="theme-select">Environment</label>
         <select id="theme-select" class="select-input compact">
           <option value="cellular" selected>Cellular Drift</option>
+          <option value="eclipse">Solar Eclipse</option>
           <option value="aurora">Aurora Fjord</option>
           <option value="reef">Twilight Reef</option>
           <option value="nebula">Nebula Observatory</option>
@@ -384,6 +417,7 @@
       </div>
       <div id="ss-bar-container" class="ss-bar-container" title="Click or drag to move along the track">
         <canvas id="ss-strip-canvas" height="18"></canvas>
+        <div id="tour-pins" aria-hidden="true"></div>
         <div id="scrubber-playhead" class="scrubber-playhead"></div>
       </div>
     </div>
