@@ -61,3 +61,11 @@ Under **Visuals & Molecular Export**, download the protein and its track as a sc
 Protein entries come from the [Protein Data Bank](https://www.rcsb.org/). UniProt accessions can be used to retrieve a predicted structure from the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk/). Chromosome entries link to their source in the [Nucleome Data Bank](https://ndb.rice.edu/) or [ENCODE](https://www.encodeproject.org/). Each chromosome ride uses one conformation. Source-specific notes and genomic annotations are shown with the model.
 
 Built with Gemini 4 Carbon High and Codex Astra.
+
+## License
+
+Foldpark’s original source code is available under the [MIT License](LICENSE). Include the copyright and permission notices when distributing copies or substantial portions of the software.
+
+Third-party libraries and fonts keep their own licenses. See the notices for [Three.js](public/three-license.txt), [hdf5-indexed-reader](public/hdf5-reader-license.txt), [Lucide and Feather](public/lucide-license.txt), [QR Code Generator](public/qrcode-generator-license.txt), [Barlow](public/fonts/barlow-LICENSE.txt) and [Space Grotesk](public/fonts/space-grotesk-LICENSE.txt).
+
+Protein and chromosome data remain subject to the terms of their [original sources](#data-and-development-credits).
