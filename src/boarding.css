@@ -321,3 +321,26 @@
   .scrubber-labels { font-size:clamp(8px, 2.2vw, 9px); }
   .scrubber-labels .ss-legend { font-size:clamp(8px, 2.2vw, 9px); }
 }
+
+#lab-link {
+  grid-area:2/1; align-self:center; justify-self:start; margin-bottom:12px;
+  display:inline-flex; align-items:center; gap:8px; min-height:40px; pointer-events:auto;
+  color:#cedaf1; font:600 15px/1 var(--space); text-decoration:none;
+}
+#lab-link img { filter:brightness(0) invert(1) drop-shadow(0 0 2px #71b9ff); }
+#station #lab-link svg { width:15px; height:15px; color:#9daeca; }
+#lab-link:hover, #lab-link:focus-visible { color:white; text-decoration:underline; text-underline-offset:4px; }
+#lab-link:focus-visible { outline:2px solid var(--orange); outline-offset:3px; }
+@media (max-width:780px) and (min-height:521px) and (max-aspect-ratio:6/5), (max-width:780px) and (min-height:601px), (max-aspect-ratio:4/5) {
+  #lab-link { grid-area:5/1; justify-self:center; margin:5px 0 0; min-height:32px; font-size:13px; gap:5px; }
+  #lab-link img { width:21px; height:21px; }
+  .boarding #station { padding-bottom:max(4px,env(safe-area-inset-bottom)); }
+}
+@media (max-height:520px) and (min-aspect-ratio:1/1), (max-height:600px) and (min-aspect-ratio:6/5) {
+  #lab-link { grid-area:1/2; align-self:start; justify-self:end; margin:0; font-size:12px; min-height:32px; gap:5px; }
+  #lab-link img { width:21px; height:21px; }
+}
+
+@media (min-width:550px) and (max-height:520px), (min-width:781px) and (max-height:600px) {
+  #lab-link { position:absolute; grid-area:auto; top:12px; left:62%; transform:translateX(-50%); white-space:nowrap; }
+}

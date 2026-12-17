@@ -1,3 +1,4 @@
+import { createRideDisplay } from './rideDisplay.js';
 import { createStation } from './boarding.js';
 import { createExplorer } from './explorer.js';
 import { createGuidedRide } from './guidedRide.js';
@@ -220,7 +221,7 @@ function syncStructureControls() {
   document.getElementById('protein-legend').hidden = chrom;
   document.getElementById('chromatin-legend').hidden = !chrom;
   document.getElementById('protein-export').hidden = chrom;
-  document.getElementById('visual-section-label').textContent = chrom ? '4. Visuals' : '4. Visuals & Molecular Export';
+  document.getElementById('visual-section-label').textContent = chrom ? 'Visuals' : 'Visuals & export';
   ui.helixLoopSlider.closest('.slider-group').hidden = chrom;
   const colorOptions = ui.colorSelect.options;
   for (const opt of colorOptions) {
@@ -561,7 +562,7 @@ function chooseLibrary(chrom) {
 libraryButtons.forEach(button => button.addEventListener('click', () => chooseLibrary(button.dataset.library === 'chromosome')));
 
 ui.btnChromosomePicker.addEventListener('click', () => {
-  setPanelOpen(true);
+  setPanelOpen(true, true);
   if (document.getElementById('chromosome-library').hidden) chooseLibrary(true);
   const picker = document.getElementById('encode-picker').hidden ? chromosomeSelect : document.getElementById('encode-chr');
   picker.focus({ preventScroll: true });
@@ -660,7 +661,7 @@ function setPhysicsMode(mode) {
   appState.physicsMode = mode;
   const isGrav = mode === 'physics';
   ui.btnPhysicsMode.classList.toggle('active', isGrav);
-  ui.btnPhysicsMode.textContent = isGrav ? '🎢 Physics: Gravity' : '⚡ Physics: Constant';
+  ui.btnPhysicsMode.textContent = isGrav ? 'Gravity' : 'Constant speed';
 }
 
 ui.btnPhysicsMode.addEventListener('click', () => {
@@ -670,7 +671,7 @@ ui.btnPhysicsMode.addEventListener('click', () => {
 function setClosedCircuit(closed) {
   appState.closeLoop = closed;
   ui.btnCloseLoop.classList.toggle('active', closed);
-  ui.btnCloseLoop.textContent = closed ? '🔁 Closed Circuit' : (appState.structure?.isChromosome ? '➡️ Start → End' : '➡️ N → C Only');
+  ui.btnCloseLoop.textContent = closed ? 'Closed circuit' : (appState.structure?.isChromosome ? 'Start → end' : 'N → C only');
 }
 
 ui.btnCloseLoop.addEventListener('click', () => {
@@ -682,10 +683,19 @@ const cameraNames = { cockpit: 'First person', chase: 'Third person', orbit: 'Gl
 const cameraNotice = document.getElementById('camera-notice');
 let noticeTimeout, stationCamera = appState.rideView;
 
+function showRideNotice(text) {
+  clearTimeout(noticeTimeout);
+  cameraNotice.textContent = text;
+  cameraNotice.style.top = document.getElementById('top-hud').getBoundingClientRect().bottom + 12 + 'px';
+  cameraNotice.classList.add('visible');
+  noticeTimeout = setTimeout(() => cameraNotice.classList.remove('visible'), 1300);
+}
+
 function setCameraMode(mode, { fromControl = false } = {}) {
   appState.rideView = mode;
   if (fromControl || world.boarding) stationCamera = mode;
   const name = cameraNames[mode];
+  document.getElementById('active-view').textContent = name;
   const hint = name + ' · Switch to ' + cameraNames[nextRideCamera(mode)] + ' (C)';
   ui.btnRideCamera.dataset.view = mode;
   ui.btnRideCamera.setAttribute('aria-label', 'Switch camera. ' + hint);
@@ -693,18 +703,12 @@ function setCameraMode(mode, { fromControl = false } = {}) {
   ui.camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
   if (world.boarding) return;
   world.setCameraMode(mode);
-  if (fromControl) {
-    clearTimeout(noticeTimeout);
-    cameraNotice.textContent = name;
-    cameraNotice.style.top = document.getElementById('top-hud').getBoundingClientRect().bottom + 12 + 'px';
-    cameraNotice.classList.add('visible');
-    noticeTimeout = setTimeout(() => cameraNotice.classList.remove('visible'), 1300);
-  }
+  if (fromControl) showRideNotice(name);
   if (mode === 'orbit') {
     world.frameParkOverview();
   } else if (mode === 'cockpit' && fromControl && compactRideScreen.matches && !ui.controlPanel.classList.contains('hidden')) {
     setPanelOpen(false);
-    ui.btnToggleUI.focus({ preventScroll: true });
+    (world.boarding ? document.getElementById('browse-circuits') : ui.btnToggleUI).focus({ preventScroll: true });
   }
 }
 
@@ -876,10 +880,18 @@ ui.btnAudio.addEventListener('click', () => {
   ui.btnAudio.title = on ? 'Turn sound off' : 'Turn sound on';
 });
 
-function setPanelOpen(open) {
+const display = createRideDisplay(appState);
+
+function setPanelOpen(open, showLibrary = false) {
+  // At the station, only the structure library can open this drawer.
+  if (open && world.boarding && !showLibrary) return;
   document.body.classList.toggle('panel-open', open);
+  if (open) {
+    document.getElementById('panel-title').textContent = world.boarding ? 'Structure library' : 'Ride settings';
+  }
   ui.controlPanel.classList.toggle('hidden', !open);
   ui.btnToggleUI.setAttribute('aria-expanded', String(open));
+  display.panelChanged(open, showLibrary);
   ui.btnChromosomePicker.hidden = open || !appState.structure?.isChromosome;
   if (!ui.btnMotionLook.hidden) {
     const parent = open ? ui.motionPanelSlot : document.getElementById('top-hud');
@@ -963,6 +975,8 @@ function setPlaying(playing) {
     rewindRide();
   }
   ui.btnPlay.textContent = appState.isPlaying ? '⏸' : '▶';
+  ui.btnPlay.setAttribute('aria-label', appState.isPlaying ? 'Pause ride' : 'Play ride');
+  display.wake();
 }
 
 ui.btnPlay.addEventListener('click', togglePlay);
@@ -1016,10 +1030,14 @@ window.addEventListener('keydown', (e) => {
     speedToggle.focus({ preventScroll: true });
     return;
   }
+  if (e.code === 'Escape' && !ui.controlPanel.classList.contains('hidden')) {
+    setPanelOpen(false);
+    (world.boarding ? document.getElementById('browse-circuits') : ui.btnToggleUI).focus({ preventScroll: true });
+    return;
+  }
   if ((e.target.tagName === 'INPUT' && e.target !== rideSpeed) || e.target.tagName === 'SELECT') return;
   if (e.code === 'Escape') {
-    if (!ui.controlPanel.classList.contains('hidden')) setPanelOpen(false);
-    else if (explorer.hasSelection) explorer.clearSelection();
+    if (explorer.hasSelection) explorer.clearSelection();
     else if (guide.active) guide.end();
     else exitRide();
   } else if (e.code === 'Space') {
@@ -1028,7 +1046,9 @@ window.addEventListener('keydown', (e) => {
     togglePlay();
   } else if (e.code === 'KeyR') {
     rewindRide();
-  } else if (e.code === 'KeyH') {
+  } else if (e.code === 'KeyI' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !world.boarding) {
+    showRideNotice(display.toggleImmersive() ? 'Immersive mode on' : 'Immersive mode off');
+  } else if (e.code === 'KeyH' && !world.boarding && !e.repeat) {
     togglePanel();
   } else if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !world.boarding) {
     ui.btnRideCamera.click();
@@ -1059,6 +1079,7 @@ world.renderer.setAnimationLoop((now) => {
     return;
   }
 
+  if (!world.frames.shouldRender(appState.isPlaying, scrubbing)) return;
   if (world.boarding) {
     world.render(dt);
     return;
@@ -1077,9 +1098,9 @@ world.renderer.setAnimationLoop((now) => {
     } else {
       sample = world.updateCartAndCamera(appState.ride.u);
     }
-    if (now >= nextTelemetryTime) {
+    if (appState.isPlaying ? now >= nextTelemetryTime : nextTelemetryTime !== 0) {
       updateTelemetryHUD(sample);
-      nextTelemetryTime = now + 80;
+      nextTelemetryTime = appState.isPlaying ? now + 80 : 0;
     }
 
     audio.update(

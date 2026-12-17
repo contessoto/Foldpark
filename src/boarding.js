@@ -1,4 +1,4 @@
-import { createIcons, ArrowLeft, ArrowRight, Check, ChevronDown, Dna, Focus, Gauge, LayoutGrid, Maximize,
+import { createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Camera, Dna, Focus, Gauge, LayoutGrid, Maximize,
   Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, X } from 'lucide';
 import { CARTS } from './rideVehicles.js';
 import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
@@ -32,7 +32,7 @@ const pad = n => String(n).padStart(2, '0');
 const labels = { HELIX: 'α-helix', SHEET: 'β-sheet', DNA: 'Nucleic acid', LOOP: 'Loop', LIFT: 'Return' };
 
 export function createStation({ world, state, load, chooseLibrary, board, exit, settings, colors, showStatus }) {
-  createIcons({icons: { ArrowLeft, ArrowRight, Check, ChevronDown, Dna, Focus, Gauge, LayoutGrid, Maximize,
+  createIcons({icons: { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Camera, Dna, Focus, Gauge, LayoutGrid, Maximize,
     Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, X },
     attrs: { 'aria-hidden': 'true', 'stroke-width': 1.85 }});
   const dialog = el('choices');
@@ -143,8 +143,7 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
   };
   more.onclick = () => {
     dialog.close();
-    settings(true);
-    el('control-panel').scrollTop = 0;
+    settings(true, true);
     el(state.structure?.isChromosome ? 'chrom-collection' : 'pdb-input').focus();
   };
   el('center-circuit').onclick = () => world.resetView();

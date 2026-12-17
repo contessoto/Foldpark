@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/boarding.css" />
   <link rel="stylesheet" href="./src/explore.css" />
+  <link rel="stylesheet" href="./src/rideDisplay.css" />
 </head>
 <body class="boarding">
   <div id="viewport"></div>
@@ -57,6 +58,10 @@
       <button type="button" id="ride-here"><span id="pin-name"></span><strong>Ride from here <i data-lucide="arrow-right"></i></strong></button>
       <button type="button" aria-label="Clear selection" id="clear-pin"><i data-lucide="x"></i></button>
     </div>
+    <a id="lab-link" href="https://contessotolab.org/" target="_blank" rel="noopener" aria-label="Contessoto Lab (opens in a new tab)">
+      <img src="./contessoto-lab.png" width="28" height="28" alt="">
+      Contessoto Lab <i data-lucide="arrow-up-right" aria-hidden="true"></i>
+    </a>
     <section id="ride-dock" aria-label="Ride options">
       <button id="board-ride" disabled><i data-lucide="play"></i> Board ride</button>
       <button id="choose-cart" class="dock-choice" aria-haspopup="dialog">
@@ -171,199 +176,211 @@
 
   <!-- Left Control Panel -->
   <aside id="control-panel" class="hidden">
-    <div class="scenery-heading"><h2>Ride settings</h2><button id="close-panel" aria-label="Close settings">×</button></div>
-    <!-- Section 1: Protein Selection -->
-    <section class="panel-section">
-      <div class="section-header">
-        <span>1. Choose a structure</span>
-        <span id="chain-stats" class="mini-stat">—</span>
+    <div class="settings-header">
+      <div class="scenery-heading"><h2 id="panel-title">Ride settings</h2><button id="close-panel" aria-label="Close panel">×</button></div>
+      <div id="settings-pages" role="group" aria-label="Settings view">
+        <button type="button" aria-pressed="true" aria-controls="basic-settings">Basic</button>
+        <button type="button" aria-pressed="false" aria-controls="advanced-settings">Advanced</button>
       </div>
-
-      <div class="structure-tabs" role="group" aria-label="Structure library">
-        <button type="button" data-library="protein" aria-pressed="true">Proteins</button>
-        <button type="button" data-library="chromosome" aria-pressed="false">Chromosomes</button>
-      </div>
-      <div id="protein-library" class="library-fields">
-      <select id="preset-select" class="select-input" aria-label="Choose a preset protein structure">
-        <option value="1MBN">1MBN — Myoglobin (8 α-Helices + Heme)</option>
-        <option value="1EMA">1EMA — GFP (Fluorescent β-Barrel Mega-Drop)</option>
-        <option value="1UBQ">1UBQ — Ubiquitin (Classic Compact α/β)</option>
-        <option value="1CLL">1CLL — Calmodulin (Helical Bridge + 4 Ca²⁺)</option>
-        <option value="1TIM">1TIM — TIM Barrel (8× α/β Spirals)</option>
-        <option value="1HK0">1HK0 — Human γD-Crystallin (Double Greek-Key β)</option>
-        <option value="1AOI">1AOI — Nucleosome (DNA Superhelix + Histones)</option>
-      </select>
-
-      <div class="fetch-row">
-        <input id="pdb-input" aria-label="PDB or UniProt accession" type="text" class="text-input" placeholder="PDB or UniProt ID (e.g. 4HHB, P69905)" maxlength="14" />
-        <button id="btn-fetch-pdb" class="primary-btn">Load</button>
-      </div>
-
-      </div>
-      <div id="chromosome-library" class="library-fields" hidden>
-        <label class="catalog-label">Collection
-          <select id="chrom-collection" class="select-input">
-            <option value="ndb">Nucleome Data Bank</option>
-            <option value="encode">ENCODE 3D models</option>
-          </select>
+    </div>
+    <div id="basic-settings" class="settings-page">
+      <section class="panel-section" id="ride-display">
+        <label class="display-option">
+          <span>Immersive mode<small>Keep only pause and speed after 3 seconds. Tap or move to show all controls.</small></span>
+          <input id="auto-hide" type="checkbox" role="switch" aria-label="Immersive mode" aria-keyshortcuts="I" checked>
         </label>
-        <div id="ndb-picker" class="library-fields">
-          <label class="catalog-label">Study <select id="ndb-study" class="select-input"></select></label>
-          <label class="catalog-label">Cell type <select id="ndb-cell" class="select-input"></select></label>
-          <label class="catalog-label">Chromosome or region
-            <select id="chromosome-select" class="select-input"></select>
-          </label>
-        </div>
-        <div id="encode-picker" class="library-fields" hidden>
-          <label class="catalog-label">Biosample and model <select id="encode-model" class="select-input"></select></label>
-          <div class="catalog-pair">
-            <label class="catalog-label">Chromosome <select id="encode-chr" class="select-input"></select></label>
-            <label class="catalog-label">Replica <select id="encode-replica" class="select-input"></select></label>
+        <label class="display-option">
+          <span>Speed (km/h) &amp; G-force</span>
+          <input id="ride-stats" type="checkbox" role="switch">
+        </label>
+        <label class="display-option">
+          <span>Contact map</span>
+          <input id="toggle-contact-map" type="checkbox" aria-controls="contact-map">
+        </label>
+        <div class="slider-group">
+          <div class="slider-label-row">
+            <label for="speed-slider">Ride speed</label>
+            <span id="speed-val" class="slider-badge" data-speed-output>0.65×</span>
           </div>
-          <button type="button" class="secondary-btn" id="encode-load" disabled>Ride this model</button>
-          <span id="encode-status" class="chromosome-note" role="status"></span>
+          <input id="speed-slider" type="range" min="0.2" max="3.5" step="0.05" value="0.65" />
         </div>
-        <div class="chromosome-note">Ride the first available conformation.
-          <a href="https://ndb.rice.edu/Data" target="_blank" rel="noopener">Browse the Nucleome Data Bank ↗</a>
+      </section>
+      <details class="settings-group" id="structure-choices" name="quick-setting">
+        <summary><i data-lucide="spline"></i>Structure <span id="chain-stats">—</span><i data-lucide="chevron-down"></i></summary>
+        <div class="group-body">
+
+          <div class="structure-tabs" role="group" aria-label="Structure library">
+            <button type="button" data-library="protein" aria-pressed="true">Proteins</button>
+            <button type="button" data-library="chromosome" aria-pressed="false">Chromosomes</button>
+          </div>
+          <div id="protein-library" class="library-fields">
+          <select id="preset-select" class="select-input" aria-label="Choose a preset protein structure">
+            <option value="1MBN">1MBN — Myoglobin (8 α-Helices + Heme)</option>
+            <option value="1EMA">1EMA — GFP (Fluorescent β-Barrel Mega-Drop)</option>
+            <option value="1UBQ">1UBQ — Ubiquitin (Classic Compact α/β)</option>
+            <option value="1CLL">1CLL — Calmodulin (Helical Bridge + 4 Ca²⁺)</option>
+            <option value="1TIM">1TIM — TIM Barrel (8× α/β Spirals)</option>
+            <option value="1HK0">1HK0 — Human γD-Crystallin (Double Greek-Key β)</option>
+            <option value="1AOI">1AOI — Nucleosome (DNA Superhelix + Histones)</option>
+          </select>
+
+          <div class="fetch-row">
+            <input id="pdb-input" aria-label="PDB or UniProt accession" type="text" class="text-input" placeholder="PDB or UniProt ID (e.g. 4HHB, P69905)" maxlength="14" />
+            <button id="btn-fetch-pdb" class="primary-btn">Load</button>
+          </div>
+
+          </div>
+          <div id="chromosome-library" class="library-fields" hidden>
+            <label class="catalog-label">Collection
+              <select id="chrom-collection" class="select-input">
+                <option value="ndb">Nucleome Data Bank</option>
+                <option value="encode">ENCODE 3D models</option>
+              </select>
+            </label>
+            <div id="ndb-picker" class="library-fields">
+              <label class="catalog-label">Study <select id="ndb-study" class="select-input"></select></label>
+              <label class="catalog-label">Cell type <select id="ndb-cell" class="select-input"></select></label>
+              <label class="catalog-label">Chromosome or region
+                <select id="chromosome-select" class="select-input"></select>
+              </label>
+            </div>
+            <div id="encode-picker" class="library-fields" hidden>
+              <label class="catalog-label">Biosample and model <select id="encode-model" class="select-input"></select></label>
+              <div class="catalog-pair">
+                <label class="catalog-label">Chromosome <select id="encode-chr" class="select-input"></select></label>
+                <label class="catalog-label">Replica <select id="encode-replica" class="select-input"></select></label>
+              </div>
+              <button type="button" class="secondary-btn" id="encode-load" disabled>Ride this model</button>
+              <span id="encode-status" class="chromosome-note" role="status"></span>
+            </div>
+            <div class="chromosome-note">Ride the first available conformation.
+              <a href="https://ndb.rice.edu/Data" target="_blank" rel="noopener">Browse the Nucleome Data Bank ↗</a>
+            </div>
+            <span id="model-note" class="chromosome-note" hidden></span>
+            <a id="model-source" class="model-source" hidden target="_blank" rel="noopener">Model source ↗</a>
+          </div>
+          <div class="file-chain-row">
+            <label class="secondary-btn file-btn">
+              <span id="file-label">Open .pdb / .cif</span>
+              <input id="file-upload" type="file" accept=".pdb,.ent,.cif,.mmcif,.ndb,.cndb" aria-label="Open a local structure" />
+            </label>
+            <select id="chain-select" class="select-input chain-dropdown" aria-label="Choose chain or chromosome"></select>
+          </div>
         </div>
-        <span id="model-note" class="chromosome-note" hidden></span>
-        <a id="model-source" class="model-source" hidden target="_blank" rel="noopener">Model source ↗</a>
-      </div>
-      <div class="file-chain-row">
-        <label class="secondary-btn file-btn">
-          <span id="file-label">Open .pdb / .cif</span>
-          <input id="file-upload" type="file" accept=".pdb,.ent,.cif,.mmcif,.ndb,.cndb" aria-label="Open a local structure" />
-        </label>
-        <select id="chain-select" class="select-input chain-dropdown" aria-label="Choose chain or chromosome"></select>
-      </div>
+      </details>
+      <details class="settings-group" id="camera-choices" name="quick-setting">
+        <summary><i data-lucide="switch-camera"></i>Camera &amp; VR <span id="active-view">First person</span><i data-lucide="chevron-down"></i></summary>
+        <div class="group-body">
+          <div class="cam-grid">
+            <button class="cam-btn active" data-cam="cockpit">First person</button>
+            <button class="cam-btn" data-cam="chase">Third person</button>
+            <button class="cam-btn" data-cam="orbit">Global view</button>
+            <button class="cam-btn" data-cam="stereo">Stereo VR</button>
+          </div>
 
-    </section>
-
-    <!-- Section 2: Speed & Physics Sliders -->
-    <section class="panel-section">
-      <div class="section-header">
-        <span>2. Speed &amp; Track</span>
-      </div>
-
-      <div class="slider-group">
-        <div class="slider-label-row">
-          <label for="speed-slider">⚡ Cart Speed</label>
-          <span id="speed-val" class="slider-badge" data-speed-output>0.65×</span>
+          <div id="motion-panel-slot">
+            <button id="btn-motion-look" type="button" class="icon-btn" aria-pressed="false" title="Look around by moving your phone" hidden>Motion look</button>
+          </div>
+          <div class="vr-action-row">
+            <button id="btn-webxr" class="vr-btn">Enter WebXR</button>
+            <button id="btn-reset-look" class="secondary-btn" title="Restore the default view and zoom (or double-click the scene)">Reset view</button>
+          </div>
+          <div class="hint-text">Drag to look around. Scroll over the 3D view to zoom in or out.</div>
         </div>
-        <input id="speed-slider" type="range" min="0.2" max="3.5" step="0.05" value="0.65" />
-      </div>
-
-      <div class="slider-group">
-        <div class="slider-label-row">
-          <label for="helix-loop-slider">🔄 Helix Loop Size (360° Loops)</label>
-          <span id="helix-loop-val" class="slider-badge">145%</span>
+      </details>
+      <details class="settings-group" id="capture-choices" name="quick-setting">
+        <summary><i data-lucide="camera"></i>Capture <span>Screenshot or clip</span><i data-lucide="chevron-down"></i></summary>
+        <div class="capture-controls group-body">
+          <div class="vr-action-row">
+            <button class="secondary-btn" type="button" id="capture-png">Save PNG</button>
+            <button class="secondary-btn" type="button" id="capture-clip" aria-describedby="capture-note">Record Clip</button>
+          </div>
+          <p id="capture-note" class="hint-text">Record a silent 12-second lap in this camera view, or travel end to end on an open track.</p>
+          <p id="capture-feedback" class="hint-text" role="status"></p>
+          <a id="capture-download" download hidden></a>
         </div>
-        <input id="helix-loop-slider" type="range" min="0" max="240" step="5" value="145" />
-        <div class="slider-hints">
-          <span>0% Flat</span>
-          <span>100% Atomic</span>
-          <span>145% Coaster</span>
-          <span>240% Mega</span>
+      </details>
+    </div>
+    <div id="advanced-settings" class="settings-page" hidden>
+      <section class="panel-section">
+        <div class="section-header">
+          <span>Track &amp; physics</span>
         </div>
-      </div>
 
-      <div class="slider-group">
-        <div class="slider-label-row">
-          <label id="smooth-label" for="smooth-slider">Track smoothing</label>
-          <span id="smooth-val" class="slider-badge">62%</span>
+        <div class="slider-group">
+          <div class="slider-label-row">
+            <label for="helix-loop-slider">Helix loop size</label>
+            <span id="helix-loop-val" class="slider-badge">145%</span>
+          </div>
+          <input id="helix-loop-slider" type="range" min="0" max="240" step="5" value="145" />
+          <div class="slider-hints">
+            <span>0% Flat</span>
+            <span>100% Atomic</span>
+            <span>145% Coaster</span>
+            <span>240% Mega</span>
+          </div>
         </div>
-        <input id="smooth-slider" type="range" min="0" max="100" step="1" value="62" />
-        <div class="slider-hints"><span id="smooth-fine">More detail</span><span id="smooth-broad">Rounder turns</span></div>
-      </div>
 
-      <div class="toggle-grid">
-        <button id="btn-physics-mode" class="chip-btn active" title="Toggle between Real Gravity &amp; Constant Cruise Speed">
-          🎢 Physics: Gravity
-        </button>
-        <button id="btn-close-loop" class="chip-btn active" title="Connect the end of the track to its start with a scenic return arch">
-          🔁 Closed Circuit
-        </button>
-      </div>
-    </section>
-
-    <!-- Section 3: Cameras & VR -->
-    <section class="panel-section">
-      <div class="section-header">
-        <span>3. Ride camera &amp; VR</span>
-      </div>
-
-      <div class="cam-grid">
-        <button class="cam-btn active" data-cam="cockpit">🎢 1st Person (Cart)</button>
-        <button class="cam-btn" data-cam="chase">🎥 3rd Person (Chase)</button>
-        <button class="cam-btn" data-cam="orbit">🌐 Park (Orbit)</button>
-        <button class="cam-btn" data-cam="stereo">🥽 Stereo VR (3D)</button>
-      </div>
-
-      <div id="motion-panel-slot">
-        <button id="btn-motion-look" type="button" class="icon-btn" aria-pressed="false" title="Look around by moving your phone" hidden>Motion look</button>
-      </div>
-      <div class="vr-action-row">
-        <button id="btn-webxr" class="vr-btn">✨ Enter WebXR VR (Headset)</button>
-        <button id="btn-reset-look" class="secondary-btn" title="Restore the default view and zoom (or double-click the scene)">🎯 Reset View</button>
-      </div>
-      <div class="hint-text">Drag to look around. Scroll over the 3D view to zoom in or out.</div>
-      <div class="capture-controls">
-        <div class="vr-action-row">
-          <button class="secondary-btn" type="button" id="capture-png">Save PNG</button>
-          <button class="secondary-btn" type="button" id="capture-clip" aria-describedby="capture-note">Record Clip</button>
+        <div class="slider-group">
+          <div class="slider-label-row">
+            <label id="smooth-label" for="smooth-slider">Track smoothing</label>
+            <span id="smooth-val" class="slider-badge">62%</span>
+          </div>
+          <input id="smooth-slider" type="range" min="0" max="100" step="1" value="62" />
+          <div class="slider-hints"><span id="smooth-fine">More detail</span><span id="smooth-broad">Rounder turns</span></div>
         </div>
-        <p id="capture-note" class="hint-text">Record a silent 12-second lap in this camera view, or travel end to end on an open track.</p>
-        <p id="capture-feedback" class="hint-text" role="status"></p>
-        <a id="capture-download" download hidden></a>
-      </div>
-    </section>
 
-    <!-- Section 4: Visuals & Export to ChimeraX / VMD / PyMOL -->
-    <section class="panel-section">
-      <div class="section-header">
-        <span id="visual-section-label">4. Visuals &amp; Molecular Export</span>
-      </div>
-
-      <div class="two-col-selects">
-        <label class="tiny-label" for="color-select">Track Coloring</label>
-        <select id="color-select" class="select-input compact">
-          <option value="ss">Secondary structure (α/β)</option>
-          <option value="rainbow">Rainbow (N → C)</option>
-          <option value="hydro">Hydrophobicity</option>
-          <option value="bfactor">B-Factor / pLDDT</option>
-        </select>
-        <label class="tiny-label" for="theme-select">Environment</label>
-        <select id="theme-select" class="select-input compact">
-          <option value="cellular" selected>Cellular Drift</option>
-          <option value="eclipse">Solar Eclipse</option>
-          <option value="aurora">Aurora Fjord</option>
-          <option value="reef">Twilight Reef</option>
-          <option value="nebula">Nebula Observatory</option>
-          <option value="night">Bioluminescent Night</option>
-          <option value="black">Black studio</option>
-          <option value="day">Sunny Theme Park</option>
-          <option value="lab">Clean Lab</option>
-        </select>
-      </div>
-
-      <div class="check-row">
-        <label><input id="chk-atoms" type="checkbox" checked /> <span id="beads-label">Cα Atoms</span></label>
-        <label><input id="chk-chains" type="checkbox" checked /> <span id="chains-label">Other chains</span></label>
-        <label><input id="chk-supports" type="checkbox" checked /> Pillars</label>
-      </div>
-      <div class="check-row">
-        <label><input id="toggle-contact-map" type="checkbox" aria-controls="contact-map" /> Contact map during ride</label>
-      </div>
-
-      <div class="export-box" id="protein-export">
-        <div class="tiny-label">Export track to a molecular viewer</div>
-        <div class="export-btns">
-          <button id="exp-chimerax" class="exp-btn" title="Download self-contained .py script with 3D BILD rails and coaster_ride command for ChimeraX">ChimeraX (.py)</button>
-          <button id="exp-vmd" class="exp-btn" title="Download .tcl script with 3D rails and ride_coaster proc for VMD">VMD (.tcl)</button>
-          <button id="exp-pymol" class="exp-btn" title="Download .pml script with CGO rails and camera fly-through movie for PyMOL">PyMOL (.pml)</button>
+        <div class="toggle-grid">
+          <button id="btn-physics-mode" class="chip-btn active" title="Toggle between Real Gravity &amp; Constant Cruise Speed">
+            Gravity
+          </button>
+          <button id="btn-close-loop" class="chip-btn active" title="Connect the end of the track to its start with a scenic return arch">
+            Closed circuit
+          </button>
         </div>
-      </div>
-    </section>
+      </section>
+      <section class="panel-section">
+        <div class="section-header">
+          <span id="visual-section-label">Visuals &amp; export</span>
+        </div>
+
+        <div class="two-col-selects">
+          <label class="tiny-label" for="color-select">Track Coloring</label>
+          <select id="color-select" class="select-input compact">
+            <option value="ss">Secondary structure (α/β)</option>
+            <option value="rainbow">Rainbow (N → C)</option>
+            <option value="hydro">Hydrophobicity</option>
+            <option value="bfactor">B-Factor / pLDDT</option>
+          </select>
+          <label class="tiny-label" for="theme-select">Environment</label>
+          <select id="theme-select" class="select-input compact">
+            <option value="cellular" selected>Cellular Drift</option>
+            <option value="eclipse">Solar Eclipse</option>
+            <option value="aurora">Aurora Fjord</option>
+            <option value="reef">Twilight Reef</option>
+            <option value="nebula">Nebula Observatory</option>
+            <option value="night">Bioluminescent Night</option>
+            <option value="black">Black studio</option>
+            <option value="day">Sunny Theme Park</option>
+            <option value="lab">Clean Lab</option>
+          </select>
+        </div>
+
+        <div class="check-row">
+          <label><input id="chk-atoms" type="checkbox" checked /> <span id="beads-label">Cα Atoms</span></label>
+          <label><input id="chk-chains" type="checkbox" checked /> <span id="chains-label">Other chains</span></label>
+          <label><input id="chk-supports" type="checkbox" checked /> Pillars</label>
+        </div>
+        <div class="export-box" id="protein-export">
+          <div class="tiny-label">Export track to a molecular viewer</div>
+          <div class="export-btns">
+            <button id="exp-chimerax" class="exp-btn" title="Download self-contained .py script with 3D BILD rails and coaster_ride command for ChimeraX">ChimeraX (.py)</button>
+            <button id="exp-vmd" class="exp-btn" title="Download .tcl script with 3D rails and ride_coaster proc for VMD">VMD (.tcl)</button>
+            <button id="exp-pymol" class="exp-btn" title="Download .pml script with CGO rails and camera fly-through movie for PyMOL">PyMOL (.pml)</button>
+          </div>
+        </div>
+      </section>
+    </div>
     <footer class="project-credits">
       <a href="https://contessotolab.org/#software" target="_blank" rel="noopener">Contessoto Lab</a>
       <span aria-hidden="true"> · </span>
@@ -402,7 +419,7 @@
 
   <!-- Bottom Sequence Scrubber & Secondary Structure Map -->
   <footer id="bottom-scrubber">
-    <button id="btn-play" class="transport-btn" title="Play / Pause (Space)">⏸</button>
+    <button id="btn-play" aria-label="Pause ride" class="transport-btn" title="Play / Pause (Space)">⏸</button>
     <button id="btn-restart" class="transport-btn" title="Return to the start of the track (Key R)">⏮</button>
 
     <div class="scrubber-track-wrap">

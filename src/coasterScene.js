@@ -11,6 +11,7 @@ import { WORLD_SCALE, sampleTrackAtU } from './coasterMath.js';
 import { compartmentColor, genomicInterval } from './chromatinStyle.js';
 import { getHydrophobicityNormalized } from './pdbParser.js';
 import { installScenery } from './scenery.js';
+import { createRenderBudget } from './renderBudget.js';
 
 export const RAIL_HALF_GAUGE = 0.48; // meters from track centerline to left/right rail
 export const SPINE_DEPTH = 0.42;     // meters below centerline for heavy lower spine tube
@@ -201,6 +202,12 @@ export class CoasterWorld {
     this.controls.maxDistance = 600;
     this.controls.minDistance = 4;
 
+    this.frames = createRenderBudget(this);
+    this.controls.addEventListener('change', this.frames.invalidate);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.frames.invalidate);
+    window.addEventListener('pageshow', this.frames.invalidate);
+    document.addEventListener('visibilitychange', this.frames.invalidate);
+
     // Rider Cockpit Look-around state (mouse drag in 1st-person mode)
     this.targetRideZoom = 1;
     this.lookYaw = 0;
@@ -324,6 +331,7 @@ export class CoasterWorld {
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
+      this.frames.invalidate();
       this.lookYaw = THREE.MathUtils.clamp(this.lookYaw - dx * 0.0045, -Math.PI * 0.85, Math.PI * 0.85);
       this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - dy * 0.0045, -Math.PI * 0.45, Math.PI * 0.45);
     });
@@ -343,6 +351,7 @@ export class CoasterWorld {
   setCart(id) {
     const cart = CARTS.find(c => c.id === id) || CARTS[0];
     if (cart === this.cart) return;
+    this.frames.invalidate();
     this.cart = cart;
     for (const body of [this.leadBody, this.trailBody]) {
       this._disposeGroup(body);
@@ -367,6 +376,7 @@ export class CoasterWorld {
   }
 
   setCameraMode(mode) {
+    this.frames.invalidate();
     this.cameraMode = mode;
     this.controls.enabled = mode === 'orbit' && !this.renderer.xr.isPresenting;
     this.motionLook.setSuspended(mode === 'orbit' || this.renderer.xr.isPresenting);
@@ -386,6 +396,7 @@ export class CoasterWorld {
   }
 
   resetCockpitLook() {
+    this.frames.invalidate();
     this.lookYaw = 0;
     this.lookPitch = DEFAULT_COCKPIT_PITCH;
   }
@@ -417,6 +428,7 @@ export class CoasterWorld {
   _buildEnvironment() {
     this._disposeGroup(this.envGroup);
     this.fitScenery = installScenery(this.theme, this.scene, this.envGroup, this.headlight);
+    this.frames.environmentChanged();
     if (this.fitScenery) {
       if (this.parkCenter) this.fitScenery(this.parkCenter, this.parkRadius);
       return;
@@ -1045,6 +1057,7 @@ export class CoasterWorld {
   }
 
   applyVisibilityFlags() {
+    this.frames.invalidate();
     this.previewRails.visible = this.boarding && !this.sourcePreview;
     this.leadCar.visible = this.landmarksGroup.visible = this.molecularGroup.visible = !this.boarding;
     this.supportsGroup.visible = this.showSupports && !this.boarding;
@@ -1058,6 +1071,7 @@ export class CoasterWorld {
   updateCartAndCamera(u, dt = 0) {
     if (!this.track) return null;
 
+    if (u !== this.lastRideU) this.frames.invalidate();
     const leadSample = sampleTrackAtU(this.track, u);
     this._placeCarOnSample(this.leadCar, leadSample);
     sampleSeatFrame(this.track, this.seatFrames, u, this.seatOrientation);
@@ -1275,6 +1289,7 @@ export class CoasterWorld {
       cy = (ymax + ymin) / 2;
       if (pass < 3) distance *= 1 + 0.67 * (1.04 * Math.max((xmax-xmin)/stage.width, (ymax-ymin)/stage.height) - 1);
     }
+    this.frames.invalidate();
     camera.setViewOffset(w, h, (w-stage.left-stage.right)/2 + cx, (h-stage.top-stage.bottom)/2 - cy, w, h);
     if (this.boarding) {
       for (const line of this.chromosomeMap.children) {
@@ -1294,6 +1309,7 @@ export class CoasterWorld {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h || this.renderer.xr.isPresenting) return;
+    this.frames.invalidate();
     this.renderer.setSize(w, h);
     this.orbitCamera.aspect = w / h;
     if (this.cameraMode === 'orbit') this.frameParkOverview();

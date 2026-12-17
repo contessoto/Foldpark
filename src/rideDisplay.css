@@ -1,0 +1,155 @@
+/* Keep the original hit areas and framing when the overlay fades. */
+body:not(.show-ride-stats) .telemetry-strip > :is(.tele-divider,.tele-item:not(.tele-res)) { display:none; }
+body:not(.show-ride-stats) .telemetry-strip { justify-content:center; gap:16px; }
+body:not(.show-ride-stats) .tele-res { min-width:0; max-width:55vw; }
+body:not(.boarding) #top-hud, #bottom-scrubber :is(.scrubber-track-wrap,#btn-restart) {
+  transition:opacity .2s, visibility 0s;
+}
+#bottom-scrubber {
+  transition:background-color .28s, border-color .28s;
+  font-family:var(--space);
+}
+#bottom-scrubber .transport-btn { border-radius:50%; }
+#bottom-scrubber #btn-play {
+  background:#ff905e; border:0; color:#151322; font-size:15px;
+  font-family:Arial, sans-serif; width:38px; height:38px; font-weight:800;
+}
+#bottom-scrubber #btn-play:hover { background:#ffac87; }
+body.immersed #top-hud, .immersed #bottom-scrubber :is(.scrubber-track-wrap,#btn-restart) {
+  opacity:0; visibility:hidden; pointer-events:none; transition:opacity .3s ease, visibility 0s .3s;
+}
+body.immersed #top-hud > * { pointer-events:none; }
+.immersed #bottom-scrubber {
+  background:transparent; border-color:transparent; backdrop-filter:none; pointer-events:none;
+}
+.immersed #bottom-scrubber :is(#btn-play,#speed-toggle,#ride-speed-control) {
+  pointer-events:auto;
+}
+.immersed #bottom-scrubber :is(#btn-play,#speed-toggle) {
+  background:#080f23cd; color:white; border:1px solid #d5e7ff48;
+  box-shadow:0 3px 14px #06091940; backdrop-filter:blur(12px);
+}
+.immersed #bottom-scrubber #speed-toggle { color:#ffa376; border-radius:14px; }
+@media (min-width:790px) {
+  #ride-speed-control { position:relative; isolation:isolate; }
+  .immersed #ride-speed-control { border-color:transparent; }
+  .immersed #ride-speed-control::before {
+    content:''; position:absolute; inset:-7px -9px -7px 3px; border-radius:16px; z-index:-1;
+    background:#080f23d9; border:1px solid #d5e7ff45; backdrop-filter:blur(12px);
+  }
+}
+#control-panel, body.boarding #control-panel {
+  --panel-tone:#0b1326;
+  font-family:var(--space); padding:0 14px 14px; gap:14px;
+  background:linear-gradient(165deg,#111e37f7,#090f20f7); border:var(--rule); border-radius:20px;
+  overscroll-behavior:contain; scroll-padding-top:112px; scrollbar-width:thin; scrollbar-color:#394760 transparent;
+}
+#control-panel .settings-header {
+  position:sticky; top:0; z-index:2; background:var(--panel-tone); margin:0 -14px -2px;
+  padding:14px 14px 12px; border-bottom:1px solid #d5e7ff1a;
+}
+#control-panel .scenery-heading h2 { font-size:21px; letter-spacing:-.04em; }
+#settings-pages { display:flex; padding:3px; gap:4px; border-radius:12px; background:#040a19; margin-top:10px; }
+#settings-pages button {
+  flex:1; padding:8px; border:0; border-radius:9px; font:650 14px/1.25 var(--space);
+  background:none; color:#a5b5d2; cursor:pointer;
+}
+#settings-pages button[aria-pressed=true] { background:#2a3751; color:white; }
+#settings-pages button:hover { color:white; }
+#control-panel :is(input,button,select):focus-visible { outline:2px solid #ffb293; outline-offset:2px; }
+#control-panel .settings-page { display:flex; flex-direction:column; flex:none; gap:12px; }
+#control-panel .panel-section {
+  padding:13px; border-radius:15px; border:1px solid #b9cbed23;
+  background:#d4e4ff08; gap:11px; min-width:0;
+}
+#control-panel .section-header { font-size:12px; letter-spacing:.065em; color:#c7d3ec; }
+#control-panel #ride-display { gap:0; padding-block:4px 10px; }
+.display-option {
+  display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:46px;
+  font-size:14px; font-weight:600; line-height:1.32; padding:10px 0; cursor:pointer;
+  border-bottom:1px solid #d5e7ff21;
+}
+.display-option small { display:block; margin-top:4px; color:#b6c5de; font-size:12px; font-weight:450; line-height:1.4; }
+.display-option input {
+  appearance:none; cursor:pointer; width:38px; height:22px; border-radius:20px;
+  flex:none; border:1px solid #61718d; background:#27344c; padding:3px;
+}
+.display-option input::before {
+  content:''; display:block; width:14px; height:14px; border-radius:50%; background:#d5deef;
+  transition:transform .16s;
+}
+.display-option input:checked { background:var(--orange); border-color:var(--orange); }
+.display-option input:checked::before { transform:translateX(16px); background:#151526; }
+#ride-display .slider-group { margin-top:11px; gap:0; }
+#control-panel .slider-label-row { font-size:14px; }
+#control-panel .slider-badge { font:700 13px var(--space); color:#ffa580; background:#ff815014; }
+#control-panel input[type=range] { accent-color:var(--orange); height:26px; }
+#control-panel :is(.chip-btn,.cam-btn,.secondary-btn,.primary-btn,.vr-btn,.exp-btn,.structure-tabs button) {
+  font-family:inherit; min-height:34px;
+}
+#control-panel :is(.chip-btn,.cam-btn,.vr-btn).active, #control-panel .vr-btn {
+  background:#ff885519; color:#ffbd9d; border:1px solid #ff925880; box-shadow:none;
+}
+#control-panel .check-row { flex-wrap:wrap; gap:6px 9px; }
+#control-panel .hint-text { font-size:12px; line-height:1.4; color:#b6c5de; }
+#control-panel .project-credits { padding:2px 0; font-size:12px; }
+#control-panel .project-credits a { color:#b4ddff; }
+@media (max-width:900px) {
+  #bottom-scrubber #btn-play { width:36px; height:36px; }
+  #control-panel .mini-stat { font-size:10px; letter-spacing:0; }
+}
+@media (max-height:510px) and (orientation:landscape) {
+  #control-panel, body.boarding #control-panel {
+    top:max(6px,env(safe-area-inset-top)); bottom:max(6px,env(safe-area-inset-bottom));
+    left:max(8px,env(safe-area-inset-left)); z-index:32; width:min(360px,80vw);
+    scroll-padding-top:65px;
+  }
+  #control-panel .settings-header { padding-block:8px; display:flex; align-items:center; gap:10px; }
+  #control-panel .scenery-heading { display:contents; }
+  #control-panel .scenery-heading h2 { font-size:15px; }
+  #settings-pages { flex:1; margin:0; }
+  #settings-pages button { padding-inline:3px; font-size:12px; }
+  #close-panel { order:2; }
+}
+@media (prefers-reduced-motion:reduce) {
+  body:not(.boarding) #top-hud, #bottom-scrubber, #bottom-scrubber :is(.scrubber-track-wrap,#btn-restart),
+  .display-option input::before { transition:none; }
+}
+
+/* Secondary controls expand in place. Library shortcuts open the right group directly. */
+.boarding #capture-choices { display:none; }
+#control-panel #basic-settings { gap:8px; }
+.settings-group {
+  border:1px solid #b9cbed26; background:#d4e4ff08; border-radius:14px;
+}
+.settings-group summary {
+  display:flex; align-items:center; gap:8px; list-style:none; cursor:pointer;
+  min-height:46px; padding:0 12px; font-size:14px; font-weight:620; border-radius:13px;
+}
+.settings-group summary::-webkit-details-marker { display:none; }
+.settings-group summary span {
+  margin-left:auto; color:#b7c6dd; font-size:12px; font-weight:500; font-variant-numeric:tabular-nums;
+}
+.settings-group summary:hover { background:#ffffff07; }
+.settings-group summary:focus-visible { outline:2px solid #ffb293; }
+.settings-group summary svg { width:17px; height:17px; flex:none; color:#97b1d5; }
+.settings-group[open] summary svg { color:var(--orange); }
+.settings-group[open] summary svg:last-child { transform:rotate(180deg); }
+.group-body { display:grid; gap:9px; padding:0 12px 12px; min-width:0; }
+#control-panel .select-input, #control-panel .text-input { min-width:0; width:100%; font-size:12px; }
+#control-panel .vr-action-row > button { flex:1; }
+#control-panel .primary-btn { background:#ff9267; color:#141629; }
+#control-panel .primary-btn:hover { background:#ffac88; }
+#control-panel .check-row input { accent-color:var(--orange); }
+@media (max-width:365px) {
+  .settings-group summary { padding-inline:8px; font-size:13px; gap:5px; }
+  .settings-group summary span { font-size:11px; }
+}
+
+/* Before boarding, the library is a dedicated structure picker. */
+.boarding #top-hud #btn-toggle-ui,
+.boarding #control-panel :is(#settings-pages, #ride-display, #camera-choices, #advanced-settings, .project-credits),
+.boarding #structure-choices > summary { display:none; }
+.boarding #control-panel { scroll-padding-top:68px; }
+.boarding #structure-choices { border:none; background:none; }
+.boarding #structure-choices .group-body { padding:0; }
