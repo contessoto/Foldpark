@@ -88,11 +88,26 @@ export function createExplorer(world, palette, rideFrom) {
   let model, track, press, selected;
   const projected = new THREE.Vector3();
 
-  function setSpin(on) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let spinPreference;
+  function syncSpin() {
+    const on = !!track && world.boarding && (spinPreference ?? !reduced.matches);
     world.controls.autoRotate = on;
     world.controls.autoRotateSpeed = 0.9;
+    spin.title = on ? 'Pause circuit and cart rotation' : 'Rotate circuit and cart';
     spin.setAttribute('aria-pressed', String(on));
   }
+  function stopSpin() {
+    if (!world.controls.autoRotate) return;
+    spinPreference = false;
+    syncSpin();
+  }
+  reduced.addEventListener('change', () => {
+    spinPreference = undefined;
+    syncSpin();
+    if (world.controls.autoRotate) world.frameParkOverview();
+  });
+  canvas.addEventListener('wheel', stopSpin, { passive: true });
   function clearSelection() {
     selected = null;
     pin.hidden = true;
@@ -154,7 +169,7 @@ export function createExplorer(world, palette, rideFrom) {
 
   canvas.addEventListener('pointerdown', e => {
     if (!world.boarding || !track) return;
-    setSpin(false);
+    stopSpin();
     press = e.isPrimary && e.button === 0 && !document.body.classList.contains('panel-open') ? e : null;
   });
   canvas.addEventListener('pointerup', e => {
@@ -165,10 +180,14 @@ export function createExplorer(world, palette, rideFrom) {
     pick(e.clientX, e.clientY, e.pointerType === 'touch' ? 23 : 14);
   });
   world.controls.addEventListener('change', positionPin);
-  el('center-circuit').addEventListener('click', () => { setSpin(false); clearSelection(); });
+  el('center-circuit').addEventListener('click', () => { stopSpin(); clearSelection(); }, true);
   el('view-track').onclick = () => display(false);
   el('view-source').onclick = () => display(true);
-  spin.onclick = () => { clearSelection(); setSpin(!world.controls.autoRotate); };
+  spin.onclick = () => {
+    clearSelection();
+    spinPreference = !world.controls.autoRotate;
+    syncSpin();
+  };
   el('clear-pin').onclick = clearSelection;
   el('ride-here').onclick = () => { if (selected) rideFrom(selected.u); };
   return {
@@ -185,13 +204,18 @@ export function createExplorer(world, palette, rideFrom) {
         model = null;
       }
       track = next;
+      syncSpin();
       display(!!world.sourcePreview);
     },
     leave() {
       clearSelection();
-      setSpin(false);
+      world.controls.autoRotate = false;
       if (model) model.visible = false;
     },
-    enter() { if (model) model.visible = !!world.sourcePreview; }
+    enter() {
+      if (model) model.visible = !!world.sourcePreview;
+      syncSpin();
+      if (world.controls.autoRotate) world.frameParkOverview();
+    }
   };
 }

@@ -1,4 +1,5 @@
 import { CARTS, createCartMesh } from './rideVehicles.js';
+import { orbitDistance } from './stationMotion.js';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -1257,6 +1258,8 @@ export class CoasterWorld {
     const angle = this.track.chain.isChromosome
       ? (!this.boarding && [.85, .65, .85]) : angles[this.structure.pdbId];
     const back = new THREE.Vector3(...(angle || [.72, -.23, 1])).normalize();
+    const rotating = this.boarding && this.controls.autoRotate;
+    if (rotating) back.setY(0.11).normalize();
     const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
     const up = new THREE.Vector3().crossVectors(back, right);
     const f = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
@@ -1270,7 +1273,8 @@ export class CoasterWorld {
     }
     const center = points === this.track.points ? this.parkCenter : new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
     let distance = 12, cx = 0, cy = 0;
-    for (let pass = 0; pass < 4; pass++) {
+    if (rotating) distance = orbitDistance(points, center, back.y, f, stage.width, stage.height);
+    for (let pass = 0; !rotating && pass < 4; pass++) {
       let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
       for (const point of points) {
         delta.subVectors(point, center);

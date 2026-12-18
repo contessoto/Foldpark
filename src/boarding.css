@@ -85,7 +85,7 @@
 #station #board-ride svg { fill:currentColor; width:1em; height:1em; }
 #station #board-ride:disabled { opacity:.5; cursor:wait; }
 #station button.dock-choice { min-width:0; justify-content:flex-start; gap:14px; border:0; background:none; text-align:left; border-radius:12px; padding:6px; }
-.dock-choice img { width:37%; aspect-ratio:1.52; object-fit:contain; max-height:80px; }
+.dock-choice :is(img, canvas) { width:37%; aspect-ratio:1.52; object-fit:contain; max-height:80px; }
 #choose-scene img { width:30%; border-radius:10px; object-fit:cover; border:1px solid #d9e6ff40; }
 #ride-dock .dock-choice svg { margin-left:auto; }
 .dock-choice span, .dock-speed span { color:#bac4db; font-size:14px; font-weight:550; }
@@ -214,7 +214,7 @@
   #station button.dock-choice { padding:0; min-height:48px; gap:8px; }
   #station #board-ride { grid-area:2/1; height:54px; font-size:clamp(16px,4.8vw,21px); gap:7px; }
   .dock-speed { grid-area:2/2; margin-left:6px; }
-  .dock-choice img { max-height:64px; }
+  .dock-choice :is(img, canvas) { max-height:64px; }
   #dock-speed { margin-top:0; }
   #control-panel, .boarding #control-panel { left:var(--edge); width:calc(100% - var(--edge) * 2); max-width:390px; }
   .boarding #control-panel { top:calc(100px + max(12px,env(safe-area-inset-top))); bottom:12px; }
@@ -271,7 +271,7 @@
   #station #board-ride { height:45px; font-size:17px; }
   .dock-speed strong { font-size:15px; }
   #dock-speed { margin-top:0; height:24px; }
-  .dock-choice img { max-height:40px; }
+  .dock-choice :is(img, canvas) { max-height:40px; }
   .boarding #control-panel { top:55px; bottom:10px; }
   #station button.dock-choice { padding:2px; }
   .dock-choice strong { font-size:13px; }

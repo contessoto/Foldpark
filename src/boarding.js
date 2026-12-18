@@ -1,5 +1,6 @@
 import { createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Camera, Dna, Focus, Gauge, LayoutGrid, Maximize,
   Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, X } from 'lucide';
+import { cartTurntable } from './stationMotion.js';
 import { CARTS } from './rideVehicles.js';
 import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
 
@@ -41,9 +42,10 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
   const types = document.querySelectorAll('[data-category]');
   const list = () => state.structure?.isChromosome ? chromosomes : proteins;
   const current = () => list().findIndex(item => item.id === state.sourceCode);
+  const preview = cartTurntable(el('cart-photo'));
   function syncCart() {
     el('cart-name').textContent = world.cart.name;
-    el('cart-photo').src = world.cart.thumbnail;
+    preview.select(world.cart);
   }
   function syncTheme() {
     const theme = el('theme-select');
@@ -170,5 +172,5 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
   }).observe(el('park-stage'));
   syncCart();
   syncTheme();
-  return { sync };
+  return { sync, advanceCart: preview.advance };
 }

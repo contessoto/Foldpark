@@ -1071,6 +1071,7 @@ window.addEventListener('resize', () => {
 const renderClip = createRideCapture(world, appState);
 let lastTime = performance.now();
 let nextTelemetryTime = 0;
+let lastSpinFrame = 0;
 world.renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
@@ -1080,6 +1081,15 @@ world.renderer.setAnimationLoop((now) => {
   }
 
   if (!world.frames.shouldRender(appState.isPlaying, scrubbing)) return;
+  if (world.boarding && world.controls.autoRotate) {
+    // Limit the unattended preview to 30 fps. Manual camera and ride run at full rate.
+    if (now - lastSpinFrame < 1000 / 30 - 1) return;
+    const step = Math.min(0.08, (now - lastSpinFrame) / 1000);
+    lastSpinFrame = now;
+    station.advanceCart(step);
+    world.render(step);
+    return;
+  }
   if (world.boarding) {
     world.render(dt);
     return;
