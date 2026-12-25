@@ -4,7 +4,7 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 
 [Open Foldpark](https://contessotolab.org/foldpark/) · [Screenshot gallery](gallery/) · [Contessoto Lab](https://contessotolab.org/#software)
 
-[![Myoglobin in Cellular Drift, with the full track and the Board ride button](gallery/myoglobin-overview.webp)](https://contessotolab.org/foldpark/)
+[![Rotating Foldpark tracks for myoglobin (PDB 1MBN) and chromosome 1 in A549 (NDB), with the Comet and Nova carts spinning above them](gallery/foldpark-rotation.gif)](https://contessotolab.org/foldpark/)
 
 | Skylark on green fluorescent protein (1EMA) | Chromosome 1 in A549 (NDB) |
 | --- | --- |
@@ -12,7 +12,7 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 
 ## Take a ride
 
-1. Choose **Proteins** or **Chromosomes**, then **Browse circuits**. Drag to rotate the structure and scroll to zoom. Try the pink α-helices in [myoglobin](https://contessotolab.org/foldpark/) or follow the genomic intervals along [chromosome 22 in A673](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule).
+1. Choose **Proteins** or **Chromosomes**, then **Circuits**. The track and cart rotate automatically. Drag to take control, scroll to zoom or select **Auto-rotate** to resume. Try the pink α-helices in [myoglobin](https://contessotolab.org/foldpark/) or follow the genomic intervals along [chromosome 22 in A673](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule).
 2. Open **Cart** to choose Comet, Pulse, Nova, the Skylark jet or the Orbit space capsule. Pick a background under **Scenery**. Foldpark starts with Comet in Cellular Drift at 0.65× unless a shared link specifies other settings.
 3. Select **Board ride**. Tap the camera icon at the top right to switch between the front seat (**1**) and a view behind the cart (**2**). The icon turns orange in third person.
 4. Drag the orange **Speed** slider at the bottom to slow down or speed up during the ride. Press **Space** to pause or resume, **R** to restart and **Esc** to return to the overview.
