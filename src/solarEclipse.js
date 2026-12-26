@@ -162,7 +162,8 @@ export function installSolarEclipse(scene, group, headlight, random) {
     disk.value = .054 + .022 * wide;
     rim.position.copy(sun).multiplyScalar(100);
   };
-  const key = new THREE.DirectionalLight('#c8ddff', 1.85);
+  const key = new THREE.DirectionalLight('#c8ddff', 2.05);
+  key.name = 'mainKeyLight';
   key.position.set(55, 80, 46);
   group.add(dome, stars, fill, rim, key);
   return (parkCenter, parkRadius) => {

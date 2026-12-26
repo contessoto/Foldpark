@@ -172,15 +172,16 @@ function sceneryBatch(theme) {
   return new THREE.Mesh(geometry, material);
 }
 
-export function installScenery(theme, scene, group, headlight) {
+export function installScenery(theme, scene, group, headlight, options = {}) {
   if (theme === 'eclipse') return installSolarEclipse(scene, group, headlight, seededRandom(75712));
-  if (theme === 'cellular') return installCellularDrift(scene, group, headlight, seededRandom(6385));
+  if (theme === 'cellular') return installCellularDrift(scene, group, headlight, seededRandom(6385), options);
   const preset = presets[theme];
   if (!preset) return null;
   scene.background = new THREE.Color(preset.fog);
   scene.fog = new THREE.FogExp2(preset.fog, .00072);
-  const ambient = new THREE.HemisphereLight(preset.ambient, preset.under, 1.75);
-  const key = new THREE.DirectionalLight(preset.key, 1.9);
+  const ambient = new THREE.HemisphereLight(preset.ambient, preset.under, 1.55);
+  const key = new THREE.DirectionalLight(preset.key, 2.25);
+  key.name = 'mainKeyLight';
   key.position.set(-65, 110, 70);
   headlight.intensity = preset.headlight;
   const landscape = new THREE.Group();

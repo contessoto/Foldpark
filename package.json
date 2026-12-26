@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "postbuild": "node -e \"require('node:fs').copyFileSync('LICENSE', 'dist/license.txt')\"",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test src/*.test.js"
   },
   "dependencies": {
     "hdf5-indexed-reader": "1.0.1",

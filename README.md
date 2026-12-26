@@ -1,20 +1,20 @@
-# Foldpark
+# Foldpark Studio
 
-Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster. Explore the whole structure, then follow the chain from the front seat, behind the cart or in a compatible WebXR headset.
+Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster. Pick a residue or genomic interval on the 3D structure, then ride from that point in your browser or a compatible WebXR headset.
 
 [Open Foldpark](https://contessotolab.org/foldpark/) · [Screenshot gallery](gallery/) · [Contessoto Lab](https://contessotolab.org/#software)
 
 [![Rotating Foldpark tracks for myoglobin (PDB 1MBN) and chromosome 1 in A549 (NDB), with the Comet and Nova carts spinning above them](gallery/foldpark-rotation.gif)](https://contessotolab.org/foldpark/)
 
-| Skylark on green fluorescent protein (1EMA) | Chromosome 1 in A549 (NDB) |
+| Comet on myoglobin · Ultra (1MBN) | Orbit on chromosome 22 · A673 (ENCODE) |
 | --- | --- |
-| [![Chase view behind Skylark on a β-strand of green fluorescent protein](gallery/skylark-gfp.webp)](https://contessotolab.org/foldpark/?pdb=1EMA&theme=aurora&cart=jet&cam=chase&speed=0.80&atoms=0&supports=0&closed=0) | [![Chromosome 1 in A549, colored by chromatin compartment](gallery/a549-chromosome-1.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&cart=nova&theme=cellular) |
+| [![Two red Comet cars climbing helix A at valine 10 in myoglobin, with Ultra graphics](gallery/myoglobin-ultra.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=comet&cam=chase&speed=0.65&quality=ultra) | [![Orbit following the purple B3 track on chromosome 22 in A673](gallery/encode-a673-chromosome-22.webp)](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule) |
 
 ## Take a ride
 
 1. Choose **Proteins** or **Chromosomes**, then **Circuits**. The track and cart rotate automatically. Drag to take control, scroll to zoom or select **Auto-rotate** to resume. Try the pink α-helices in [myoglobin](https://contessotolab.org/foldpark/) or follow the genomic intervals along [chromosome 22 in A673](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule).
 2. Open **Cart** to choose Comet, Pulse, Nova, the Skylark jet or the Orbit space capsule. Pick a background under **Scenery**. Foldpark starts with Comet in Cellular Drift at 0.65× unless a shared link specifies other settings.
-3. Select **Board ride**. Tap the camera icon at the top right to switch between the front seat (**1**) and a view behind the cart (**2**). The icon turns orange in third person.
+3. Select **Board ride**. Tap the camera icon or press **C** to cycle through **First person** (**1**), **Third person** (**2**) and **Global view** (**3**).
 4. Drag the orange **Speed** slider at the bottom to slow down or speed up during the ride. Press **Space** to pause or resume, **R** to restart and **Esc** to return to the overview.
 5. Choose **Share** to get a link and QR code with your ride settings. For a poster that opens the home screen, download the general Foldpark QR code as [PNG](https://contessotolab.org/software/foldpark-qr.png) or [SVG](https://contessotolab.org/software/foldpark-qr.svg).
 
@@ -30,10 +30,17 @@ On narrow screens, tap the speed value at the bottom right, drag the slider, the
 
 ## Explore a structure
 
+| Choose a starting point · Helix C | Highlight a compartment · A1 |
+| --- | --- |
+| [![Leucine 40 in helix C selected on the sequence and the 3D track, with Ride from here available](gallery/myoglobin-helix-c.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=comet&cam=chase) | [![A1 highlighted in red along chromosome 1 in A549, with 1,355 of 4,980 beads selected](gallery/a549-compartment-a1.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&cart=nova&theme=cellular) |
+
+- Switch between **Structure** and **Track** to compare the source coordinates with the ride. Drag along **Sequence** or **Bead order** and select **Ride from here**. The bar follows the original chain and excludes the return track.
+- Select a color in the legend to highlight a secondary structure or chromatin compartment and see its share of the chain. Select it again to restore the full view.
 - Enter a PDB accession or open a local PDB, mmCIF, NDB or CNDB file. Local files stay in the browser.
 - The [NDB chromosome library](https://contessotolab.org/foldpark/?chromosome) opens with chromosome 1 in A549 from Contessoto et al. (2020). Smoothing changes the track geometry. The source beads show the original positions.
-- In **Ride settings**, enable **Contact map during ride** to see which parts of the structure come close in 3D. The map is off by default. [Try it with ubiquitin](https://contessotolab.org/foldpark/?pdb=1UBQ&theme=black&cart=jet&cam=chase&speed=0.65&supports=0&contacts=1&closed=0).
-- Under **Ride camera & VR**, use **Reset View** to face forward again, **Save PNG** for a screenshot or **Record Clip** for a silent 12-second ride.
+- In **Ride settings → Basic**, enable **Contact map** to see which parts of the structure come close in 3D. The map is off by default. [Try it with ubiquitin](https://contessotolab.org/foldpark/?pdb=1UBQ&theme=black&cart=jet&cam=chase&speed=0.65&supports=0&contacts=1&closed=0).
+- In **Camera & VR**, choose **Reset view** to face forward again. Open **Capture** for **Save PNG** or **Record Clip** (12 seconds, silent).
+- Graphics adapt to your device by default. To set the quality manually, open **Ride settings → Advanced → Visuals & export → Graphics**.
 
 ## Run locally
 
@@ -44,11 +51,11 @@ npm ci
 npm run dev
 ```
 
-For a static deployment, run `npm run build` and serve the resulting `dist/` directory. ENCODE rides stream the selected conformation from the public source on demand.
+Run the tests with `npm test`. For a static deployment, run `npm run build` and serve the resulting `dist/` directory. ENCODE rides stream the selected conformation from the public source on demand.
 
 ## Molecular viewers
 
-Under **Visuals & Molecular Export**, download the protein and its track as a script for ChimeraX, VMD or PyMOL. The [myoglobin examples](examples/1MBN) include the coordinates and can run offline.
+Under **Advanced → Visuals & export**, download the protein and its track as a script for ChimeraX, VMD or PyMOL. The [myoglobin examples](examples/1MBN) include the coordinates and can run offline.
 
 | Viewer | Load the exported file | Start the ride |
 | --- | --- | --- |

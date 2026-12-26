@@ -30,9 +30,7 @@ const chromosomes = [
 
 const el = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
-const labels = { HELIX: 'α-helix', SHEET: 'β-sheet', DNA: 'Nucleic acid', LOOP: 'Loop', LIFT: 'Return' };
-
-export function createStation({ world, state, load, chooseLibrary, board, exit, settings, colors, showStatus }) {
+export function createStation({ world, state, load, chooseLibrary, board, exit, settings, explorer, showStatus }) {
   createIcons({icons: { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Camera, Dna, Focus, Gauge, LayoutGrid, Maximize,
     Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, X },
     attrs: { 'aria-hidden': 'true', 'stroke-width': 1.85 }});
@@ -54,7 +52,7 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
   }
   function sync() {
     if (!state.track) return;
-    const { chain, sampleMeta } = state.track;
+    const { chain } = state.track;
     const { sourceCode: id, structure, chainId, encodeRide } = state;
     const chrom = !!structure.isChromosome;
     const item = list()[current()];
@@ -69,22 +67,7 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
     el('circuit-source').textContent = !id ? 'Local' : chrom ? (encodeRide ? 'ENCODE' : 'NDB') :
       /^[0-9][a-z0-9]{3}$/i.test(id) ? 'PDB ' + id : 'AlphaFold';
     el('circuit-details').textContent = (chrom ? model?.cellLine || id || 'Local model' : 'Chain ' + chainId) + '  ·  ' + count;
-    el('circuit-description').textContent = item?.description || model?.description || structure.title || '';
-    const legend = el('circuit-legend');
-    legend.replaceChildren();
-    if (world.colorMode === 'ss' && chrom) {
-      for (const tag of el('chromatin-legend').children) legend.append(tag.cloneNode(true));
-    } else if (world.colorMode === 'ss') {
-      const sections = new Set(sampleMeta.map(p => p.ss));
-      for (const [key, name] of Object.entries(labels)) {
-        if (!sections.has(key)) continue;
-        const tag = document.createElement('span');
-        const dot = document.createElement('i');
-        dot.style.backgroundColor = colors[key];
-        tag.append(dot, name);
-        legend.append(tag);
-      }
-    }
+    explorer.describe(item?.description || model?.description || structure.title || '');
     el('board-ride').disabled = false;
     el('start-tour').disabled = false;
   }

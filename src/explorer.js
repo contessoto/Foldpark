@@ -1,3 +1,5 @@
+import { createChainLens, residueName } from './chainLens.js';
+import { regionKey, registerKey, regionLabel } from './structureKey.js';
 import * as THREE from 'three';
 import { compartmentColor, genomicInterval } from './chromatinStyle.js';
 import { sampleTrackAtU } from './coasterMath.js';
@@ -65,6 +67,10 @@ function sourceTrace(track, palette) {
   }
   if (nRes > 800) group.add(new THREE.Line(line, new THREE.LineBasicMaterial({vertexColors:true,toneMapped:false})));
   else line.dispose();
+  for (const obj of group.children) {
+    const attr = obj.instanceColor || obj.geometry.attributes.color;
+    registerKey(obj, attr, i => regionKey(residues[i]));
+  }
   return group;
 }
 
@@ -87,6 +93,31 @@ export function createExplorer(world, palette, rideFrom) {
   const spin = el('spin-circuit');
   let model, track, press, selected;
   const projected = new THREE.Vector3();
+  let probePoint;
+  const marker = el('chain-probe');
+  function positionProbe() {
+    if (!probePoint) return;
+    projected.copy(probePoint).project(world.orbitCamera);
+    marker.style.left = (1 + projected.x) * 50 + '%';
+    marker.style.top = (1 - projected.y) * 50 + '%';
+    marker.hidden = Math.abs(projected.z) > 1;
+  }
+  world.controls.addEventListener('change', positionProbe);
+  const lens = createChainLens(world, palette, {
+    select(index) { stopSpin(); selectIndex(index); },
+    clear: clearSelection,
+    probe(index) {
+      marker.hidden = true;
+      probePoint = index == null ? null : world.sourcePreview
+        ? track.rawPoints[index] : sampleTrackAtU(track, positionOnRide(track, index)).position;
+      positionProbe();
+    },
+    focus(key) {
+      const group = world.sourcePreview ? model : track.chain.isChromosome ? world.chromosomeMap : world.previewRails;
+      group?.children.forEach(obj => obj.userData.emphasize?.(key));
+      world.frames.invalidate();
+    }
+  });
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let spinPreference;
@@ -111,44 +142,62 @@ export function createExplorer(world, palette, rideFrom) {
   function clearSelection() {
     selected = null;
     pin.hidden = true;
+    lens.pin(null);
   }
-  function display(source) {
+  function display(source, reset = false) {
     if (!track) return;
+    const previousKey = lens.key;
+    lens.reset();
     world.sourcePreview = source;
-    clearSelection();
     el('view-source').setAttribute('aria-pressed', String(source));
     el('view-track').setAttribute('aria-pressed', String(!source));
     document.body.classList.toggle('source-view', source);
-    el('source-caption').textContent = (track.chain.isChromosome ? 'Source beads' : track.chain.isNucleic ? 'Backbone atoms' : 'Backbone trace')
-      + ' · Select a point to start there';
+    el('view-source').title = track.chain.isChromosome ? 'Show source beads' :
+      track.chain.isNucleic ? 'Show backbone atoms' : 'Show the Cα trace';
     if (source && !model) {
       model = sourceTrace(track, palette);
       world.scene.add(model);
     }
     if (model) model.visible = source && world.boarding;
     world.applyVisibilityFlags();
-    if (world.boarding) world.frameParkOverview();
+    if (world.boarding && reset) world.frameParkOverview();
+    if (!reset) {
+      lens.view(previousKey);
+      if (selected) selectIndex(selected.index);
+    }
   }
 
   function pick(x, y, radius) {
-    let best = radius ** 2;
+    let best = radius ** 2, z = Infinity;
     const points = world.sourcePreview ? track.rawPoints : track.points;
     let idx = -1;
     const camera = world.orbitCamera;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     for (let i = 0; i < points.length; i++) {
       if (!world.sourcePreview && track.sampleMeta[i].isLift) continue;
+      if (lens.key) {
+        const key = world.sourcePreview ? regionKey(track.residues[i]) : regionKey(track.sampleMeta[i].residue);
+        if (key !== lens.key) continue;
+      }
       projected.copy(points[i]).project(camera);
       if (projected.z < -1 || projected.z > 1) continue;
       const d = ((1 + projected.x)*w/2 - x)**2 + ((1 - projected.y)*h/2 - y)**2;
-      if (d < best) { best = d; idx = i; }
+      if (d > radius ** 2) continue;
+      // Prefer the front strand where two projected curves cross.
+      if ((d < 16 && best < 16) ? projected.z < z : d < best) { best = d; idx = i; z = projected.z; }
     }
     if (idx === -1) return clearSelection();
-    const u = world.sourcePreview ? positionOnRide(track, idx) : track.sampleMeta[idx].u;
-    const r = world.sourcePreview ? track.residues[idx] : sampleTrackAtU(track, u).meta.residue;
-    selected = { point: points[idx], u };
-    const label = track.chain.isChromosome ? genomicInterval(r) : r.resName + ' ' + r.resSeq + (r.iCode || '');
-    el('pin-name').textContent = label;
+    const u = world.sourcePreview ? null : track.sampleMeta[idx].u;
+    selectIndex(world.sourcePreview ? idx : sampleTrackAtU(track, u).meta.resIdx, u);
+  }
+  function selectIndex(index, fromTrack = null) {
+    const u = fromTrack ?? positionOnRide(track, index);
+    const r = track.residues[index];
+    selected = {index, u, point: world.sourcePreview ? track.rawPoints[index] : sampleTrackAtU(track,u).position};
+    lens.pin(index);
+    el('pin-name').textContent = track.chain.isChromosome ? genomicInterval(r) : residueName(r);
+    el('pin-meta').textContent = (track.chain.isChromosome ? 'Bead ' + (index+1).toLocaleString('en-US') : 'Chain ' + track.chain.id)
+      + ' · ' + regionLabel(r);
     pin.hidden = false;
     positionPin();
   }
@@ -160,7 +209,7 @@ export function createExplorer(world, palette, rideFrom) {
     if (Math.abs(projected.z) > 1 || x < 0 || y < 0 || x > canvas.clientWidth || y > canvas.clientHeight) return clearSelection();
     const left = Math.max(8, Math.min(canvas.clientWidth - pin.offsetWidth - 8, x - pin.offsetWidth/2));
     const high = y - pin.offsetHeight - 22;
-    const above = high > el('top-hud').getBoundingClientRect().bottom;
+    const above = high > el('park-stage').getBoundingClientRect().top - 4;
     pin.style.left = left + 'px';
     pin.style.top = (above ? high : y + 22) + 'px';
     pin.style.setProperty('--pin-x', (x - left) + 'px');
@@ -180,7 +229,7 @@ export function createExplorer(world, palette, rideFrom) {
     pick(e.clientX, e.clientY, e.pointerType === 'touch' ? 23 : 14);
   });
   world.controls.addEventListener('change', positionPin);
-  el('center-circuit').addEventListener('click', () => { stopSpin(); clearSelection(); }, true);
+  el('center-circuit').addEventListener('click', () => { stopSpin(); clearSelection(); lens.reset(); }, true);
   el('view-track').onclick = () => display(false);
   el('view-source').onclick = () => display(true);
   spin.onclick = () => {
@@ -192,8 +241,13 @@ export function createExplorer(world, palette, rideFrom) {
   el('ride-here').onclick = () => { if (selected) rideFrom(selected.u); };
   return {
     clearSelection,
-    get hasSelection() { return !!selected; },
+    get hasSelection() { return !!selected || !!lens.key; },
+    dismiss() { if (selected) clearSelection(); else lens.reset(); },
+    describe(text) { lens.updateCaption(text); },
     setTrack(next) {
+      lens.stopProbe();
+      clearSelection();
+      lens.reset();
       if (model) {
         model.removeFromParent();
         for (const obj of model.children) {
@@ -205,9 +259,12 @@ export function createExplorer(world, palette, rideFrom) {
       }
       track = next;
       syncSpin();
-      display(!!world.sourcePreview);
+      display(!!world.sourcePreview, true);
+      lens.setTrack(next);
     },
     leave() {
+      lens.stopProbe();
+      lens.reset();
       clearSelection();
       world.controls.autoRotate = false;
       if (model) model.visible = false;

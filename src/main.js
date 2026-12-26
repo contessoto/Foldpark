@@ -1,6 +1,7 @@
 import { createRideDisplay } from './rideDisplay.js';
 import { createStation } from './boarding.js';
 import { createExplorer } from './explorer.js';
+import { structureKey } from './structureKey.js';
 import { createGuidedRide } from './guidedRide.js';
 import { nextRideCamera } from './rideCamera.js';
 import { parseStructureText, getResidueFullName } from './pdbParser.js';
@@ -37,12 +38,18 @@ const PRESET_IDS = new Set(Object.keys(PRESET_DESCRIPTIONS));
 
 const viewportEl = document.getElementById('viewport');
 const themeSelect = document.getElementById('theme-select');
+const qualitySelect = document.getElementById('quality-select');
 const speedSlider = document.getElementById('speed-slider');
-const linkedTheme = new URLSearchParams(location.search).get('theme');
+const initialParams = new URLSearchParams(location.search);
+const linkedTheme = initialParams.get('theme');
 if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
   themeSelect.value = linkedTheme;
 }
-const world = new CoasterWorld(viewportEl, themeSelect.value);
+const linkedQuality = initialParams.get('quality');
+if (qualitySelect && [...qualitySelect.options].some(option => option.value === linkedQuality)) {
+  qualitySelect.value = linkedQuality;
+}
+const world = new CoasterWorld(viewportEl, themeSelect.value, qualitySelect?.value || 'auto');
 const audio = new CoasterAudio();
 const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 const compactRideScreen = window.matchMedia('(max-width: 1280px)');
@@ -101,6 +108,7 @@ const ui = {
   motionPanelSlot: document.getElementById('motion-panel-slot'),
   colorSelect: document.getElementById('color-select'),
   themeSelect,
+  qualitySelect,
   chkAtoms: document.getElementById('chk-atoms'),
   chkChains: document.getElementById('chk-chains'),
   chkSupports: document.getElementById('chk-supports'),
@@ -330,6 +338,18 @@ function rebuildCoaster(resetPosition = false) {
 
   const firstRes = ch.residues[0];
   const lastRes = ch.residues[ch.residues.length - 1];
+  if (!ch.isChromosome) {
+    const legend = document.getElementById('protein-legend');
+    legend.replaceChildren();
+    for (const item of structureKey(appState.track, colorMap).items) {
+      const span = document.createElement('span');
+      const dot = document.createElement('i');
+      dot.style.backgroundColor = item.color;
+      span.append(dot, item.name);
+      legend.append(span);
+    }
+    document.getElementById('beads-label').textContent = ch.isNucleic ? 'Backbone atoms' : 'Cα atoms';
+  }
   if (ch.isChromosome) {
     ui.lblNter.textContent = firstRes.startBp == null ? `Bead ${firstRes.resSeq}` : `${firstRes.startBp.toLocaleString('en-US')} bp`;
     ui.lblCter.textContent = lastRes.endBp == null ? `Bead ${lastRes.resSeq}` : `${lastRes.endBp.toLocaleString('en-US')} bp`;
@@ -341,6 +361,12 @@ function rebuildCoaster(resetPosition = false) {
 
   drawSecondaryStructureStrip(appState.track);
   station.sync();
+  const source = document.getElementById('circuit-source').textContent;
+  const title = document.getElementById('circuit-title').textContent;
+  ui.proteinTitle.parentElement.dataset.circuit = title;
+  ui.proteinTitle.textContent = ch.isChromosome
+    ? title + ' · ' + (chromosomeModels[appState.sourceCode]?.cellLine || source)
+    : title + ' · ' + source + ' · Chain ' + ch.id;
   if (world.boarding && !resetPosition) world.frameParkOverview();
 
   if (resetPosition) {
@@ -515,9 +541,14 @@ function updateTelemetryHUD(sample) {
 
   const meta = sample.meta;
   ui.hudSSBadge.style.color = '';
+  const nucleic = appState.track.chain.isNucleic;
+  const context = meta.isLift ? 'SCENIC TRACK' : appState.structure.isChromosome ? 'GENOMIC LOCATION'
+    : nucleic ? 'CURRENT NUCLEOTIDE' : 'CURRENT RESIDUE';
+  const locationLabel = document.getElementById('location-label');
+  if (locationLabel.textContent !== context) locationLabel.textContent = context;
   if (meta.isLift) {
-    ui.hudResidue.textContent = appState.structure.isChromosome ? 'Scenic return to start' : 'Scenic Return C → N';
-    ui.hudSSBadge.textContent = appState.structure.isChromosome ? 'RETURN' : 'C→N LIFT';
+    ui.hudResidue.textContent = appState.structure.isChromosome ? 'Back to start' : nucleic ? '3′ → 5′' : 'C → N';
+    ui.hudSSBadge.textContent = 'RETURN';
     ui.hudSSBadge.className = 'ss-badge ss-lift';
   } else if (appState.structure.isChromosome) {
     const bead = meta.residue;
@@ -527,16 +558,15 @@ function updateTelemetryHUD(sample) {
     ui.hudSSBadge.style.color = compartmentColor(bead.compartment);
   } else {
     const r = meta.residue;
-    ui.hudResidue.textContent = `${r.resName} ${r.resSeq} • ${getResidueFullName(r.resName)}`;
+    ui.hudResidue.textContent = nucleic ? `${r.resName} ${r.resSeq}` : `${r.resName} ${r.resSeq} • ${getResidueFullName(r.resName)}`;
     if (meta.ss === 'HELIX') {
-      const isInverted = sample.normal.y < -0.15;
-      ui.hudSSBadge.textContent = isInverted ? 'α-HELIX • 360° LOOP!' : 'α-HELIX LOOP';
+      ui.hudSSBadge.textContent = r.helixLabel ? 'Helix ' + r.helixLabel : 'α-helix';
       ui.hudSSBadge.className = 'ss-badge ss-helix';
     } else if (meta.ss === 'SHEET') {
       ui.hudSSBadge.textContent = 'β-SHEET';
       ui.hudSSBadge.className = 'ss-badge ss-sheet';
     } else if (meta.ss === 'DNA') {
-      ui.hudSSBadge.textContent = 'DNA SUPERHELIX';
+      ui.hudSSBadge.textContent = 'NUCLEIC ACID';
       ui.hudSSBadge.className = 'ss-badge ss-dna';
     } else {
       ui.hudSSBadge.textContent = 'LOOP / TURN';
@@ -819,6 +849,21 @@ ui.themeSelect.addEventListener('change', () => {
   world.setTheme(ui.themeSelect.value);
   syncSceneryPicker();
 });
+function syncAutoQualityLabel(state = world.quality.getState()) {
+  if (!ui.qualitySelect) return;
+  const autoOpt = ui.qualitySelect.querySelector('option[value="auto"]');
+  if (autoOpt) {
+    autoOpt.textContent = state.mode === 'auto'
+      ? `Auto (${state.preset.label})`
+      : 'Auto (Adaptive)';
+  }
+}
+syncAutoQualityLabel();
+world.onQualityChange = syncAutoQualityLabel;
+ui.qualitySelect?.addEventListener('change', () => {
+  const next = world.setQualityMode(ui.qualitySelect.value);
+  syncAutoQualityLabel(next);
+});
 document.getElementById('btn-scenery').addEventListener('click', () => {
   sceneryDialog.showModal();
   sceneryOptions.querySelector('[aria-pressed="true"]').focus();
@@ -934,7 +979,11 @@ function boardRide({ guided = false, start = 0, stop = 1, partner = false } = {}
   if (guided) guide.start(stop, partner);
   else {
     seek(start);
+    world.beginApproach();
     setPlaying(true);
+    if (!world.quality.reducedMotion && !world.renderer.xr.isPresenting && appState.rideView !== 'stereo') {
+      viewportEl.animate([{opacity:.32}, {opacity:1}], {duration:380, easing:'ease-out'});
+    }
   }
 }
 
@@ -953,11 +1002,11 @@ function exitRide() {
   rewindRide();
 }
 
+const explorer = createExplorer(world, colorMap, start => boardRide({ start }));
 const station = createStation({
   world, state: appState, load: loadPreset, chooseLibrary, board: boardRide, exit: exitRide,
-  settings: setPanelOpen, colors: colorMap, showStatus
+  settings: setPanelOpen, explorer, showStatus
 });
-const explorer = createExplorer(world, colorMap, start => boardRide({ start }));
 const guide = createGuidedRide({ world, state: appState, seek, setCameraMode, setPlaying });
 document.getElementById('start-tour').onclick = () => boardRide({ guided: true });
 world.setBoarding(true);
@@ -971,7 +1020,7 @@ function togglePlay() {
 function setPlaying(playing) {
   appState.isPlaying = playing;
   if (playing && guide.active) guide.travel();
-  if (appState.isPlaying && !appState.closeLoop && appState.ride.u >= 0.998) {
+  if (appState.isPlaying && !appState.closeLoop && appState.ride.u >= 1) {
     rewindRide();
   }
   ui.btnPlay.textContent = appState.isPlaying ? '⏸' : '▶';
@@ -1037,7 +1086,7 @@ window.addEventListener('keydown', (e) => {
   }
   if ((e.target.tagName === 'INPUT' && e.target !== rideSpeed) || e.target.tagName === 'SELECT') return;
   if (e.code === 'Escape') {
-    if (explorer.hasSelection) explorer.clearSelection();
+    if (explorer.hasSelection) explorer.dismiss();
     else if (guide.active) guide.end();
     else exitRide();
   } else if (e.code === 'Space') {
@@ -1104,8 +1153,10 @@ world.renderer.setAnimationLoop((now) => {
         physicsMode: appState.physicsMode
       });
       if (!guide.advance(priorU) && reachedEnd && !appState.closeLoop) setPlaying(false);
+      world.setRideTelemetry(appState.ride.gForce);
       sample = world.updateCartAndCamera(appState.ride.u, dt);
     } else {
+      world.setRideTelemetry(1.0);
       sample = world.updateCartAndCamera(appState.ride.u);
     }
     if (appState.isPlaying ? now >= nextTelemetryTime : nextTelemetryTime !== 0) {
@@ -1121,7 +1172,7 @@ world.renderer.setAnimationLoop((now) => {
     );
   }
 
-  world.render(dt);
+  world.render(dt, appState.isPlaying && !scrubbing);
 });
 
 // Initialize from URL query parameters (?pdb=1EMA&chain=A&speed=1.5&smooth=38&cam=cockpit) if provided!

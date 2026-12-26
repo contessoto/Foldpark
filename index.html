@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Foldpark — Protein &amp; Chromosome Coasters</title>
+  <title>Foldpark Studio — Protein &amp; Chromosome Coasters</title>
   <meta name="description" content="Ride a protein or a 3D chromosome model. Explore helix loops, chromatin compartments and genomic intervals from the front seat." />
   <meta name="theme-color" content="#0b1122" />
   <meta property="og:title" content="Foldpark — Protein &amp; Chromosome Coasters" />
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./src/boarding.css" />
   <link rel="stylesheet" href="./src/explore.css" />
   <link rel="stylesheet" href="./src/rideDisplay.css" />
+  <link rel="stylesheet" href="./src/studio.css" />
 </head>
 <body class="boarding">
   <div id="viewport"></div>
@@ -29,13 +30,22 @@
   <!-- Top Telemetry Bar -->
   <main id="station" aria-label="Choose your ride">
     <section id="circuit-info" aria-label="Selected circuit">
-      <div aria-live="polite">
+      <div>
         <div class="circuit-index"><i></i><span id="circuit-number"></span></div>
-        <h1 id="circuit-title">Foldpark</h1>
+        <h1 id="circuit-title" aria-live="polite">Foldpark</h1>
         <div class="circuit-facts"><strong id="circuit-source"></strong><span id="circuit-details"></span></div>
         <p id="circuit-description"></p>
-        <div id="circuit-legend"></div>
-        <div id="source-caption"></div>
+        <div id="chain-lens" hidden>
+          <div class="chain-heading">
+            <label for="chain-position" id="chain-title">Sequence</label>
+            <output id="chain-readout" for="chain-position"></output>
+          </div>
+          <div class="chain-ruler">
+            <canvas id="chain-bands" aria-hidden="true"></canvas>
+            <input type="range" min="0" max="1" step="1" value="0" id="chain-position" title="Drag to pick a starting point">
+          </div>
+          <div id="circuit-legend" role="group" aria-label="Highlight regions"></div>
+        </div>
       </div>
       <nav class="circuit-nav" aria-label="Circuit selection">
         <button id="previous-circuit" aria-label="Previous circuit"><i data-lucide="arrow-left"></i></button>
@@ -54,8 +64,9 @@
       <button type="button" id="spin-circuit" aria-pressed="false" aria-label="Auto-rotate" title="Auto-rotate"><i data-lucide="rotate-3d"></i></button>
       <button id="center-circuit" aria-label="Reset overview" title="Reset overview"><i data-lucide="focus"></i></button>
     </div>
+    <i hidden id="chain-probe" aria-hidden="true"></i>
     <div id="station-pin" hidden>
-      <button type="button" id="ride-here"><span id="pin-name"></span><strong>Ride from here <i data-lucide="arrow-right"></i></strong></button>
+      <button type="button" id="ride-here"><span id="pin-name"></span><small id="pin-meta"></small><strong>Ride from here <i data-lucide="arrow-right"></i></strong></button>
       <button type="button" aria-label="Clear selection" id="clear-pin"><i data-lucide="x"></i></button>
     </div>
     <a id="lab-link" href="https://contessotolab.org/" target="_blank" rel="noopener" aria-label="Contessoto Lab (opens in a new tab)">
@@ -91,7 +102,7 @@
       <button type="button" id="exit-ride" aria-label="Exit ride" title="Exit ride (Esc)"><i data-lucide="arrow-left"></i><span>Exit ride</span></button>
       <img class="brand-logo" src="./foldpark.svg" width="38" height="32" alt="" />
       <div>
-        <div class="brand-title">Foldpark <span class="badge-vr">VR</span></div>
+        <div class="brand-title">Foldpark<span id="studio-title">Studio</span></div>
         <div id="hud-protein-title" class="brand-subtitle">Loading structure...</div>
       </div>
     </div>
@@ -364,6 +375,14 @@
             <option value="day">Sunny Theme Park</option>
             <option value="lab">Clean Lab</option>
           </select>
+          <label class="tiny-label" for="quality-select">Graphics</label>
+          <select id="quality-select" class="select-input compact">
+            <option value="auto" selected>Auto (Adaptive)</option>
+            <option value="ultra">Ultra (Desktop)</option>
+            <option value="high">High</option>
+            <option value="balanced">Balanced</option>
+            <option value="performance">Performance</option>
+          </select>
         </div>
 
         <div class="check-row">
@@ -425,12 +444,7 @@
     <div class="scrubber-track-wrap">
       <div class="scrubber-labels">
         <span id="lbl-nter">N-ter (1)</span>
-        <span id="protein-legend" class="ss-legend">
-          <span><i class="dot-helix"></i>α-Helix</span>
-          <span><i class="dot-sheet"></i>β-Sheet</span>
-          <span><i class="dot-loop"></i>Loop/Turn</span>
-          <span><i class="dot-lift"></i>C→N Lift</span>
-        </span>
+        <span id="protein-legend" class="ss-legend"></span>
         <span id="chromatin-legend" class="ss-legend" hidden></span>
         <span id="lbl-cter">C-ter</span>
       </div>

@@ -137,7 +137,7 @@ function parsePDB(text, filename) {
       const endChain = (line[31] || initChain).trim() || initChain;
       const endSeq = parseInt(line.slice(33, 37), 10);
       if (!Number.isNaN(initSeq) && !Number.isNaN(endSeq)) {
-        helixRanges.push({ chain: initChain, endChain, start: initSeq, end: endSeq });
+        helixRanges.push({ label: line.slice(11,14).trim(), chain: initChain, endChain, start: initSeq, end: endSeq });
       }
     } else if (rec === 'SHEET') {
       const initChain = (line[21] || 'A').trim() || 'A';
@@ -320,7 +320,8 @@ function parseMMCIF(text, filename) {
               const s1 = parseInt(row[colIdx['_struct_conf.beg_auth_seq_id']] || row[colIdx['_struct_conf.beg_label_seq_id']], 10);
               const s2 = parseInt(row[colIdx['_struct_conf.end_auth_seq_id']] || row[colIdx['_struct_conf.end_label_seq_id']], 10);
               if (!Number.isNaN(s1) && !Number.isNaN(s2)) {
-                helixRanges.push({ chain: c1, endChain: c1, start: s1, end: s2 });
+                const id = row[colIdx['_struct_conf.pdbx_PDB_helix_id']];
+                helixRanges.push({ label: id && !['.', '?'].includes(id) ? id : '', chain: c1, endChain: c1, start: s1, end: s2 });
               }
             }
           } else if (prefix === '_struct_sheet_range') {
@@ -421,6 +422,9 @@ function finalizeParsedStructure({ pdbId, title, chainMap, helixRanges, sheetRan
         for (const h of helixRanges) {
           if (h.chain === chainId && r.resSeq >= h.start && r.resSeq <= h.end) {
             r.ss = 'HELIX';
+            // Adjacent HELIX records can touch with no intervening coil.
+            r.secondaryStart = h.start;
+            if (h.label) r.helixLabel = h.label;
             break;
           }
         }
@@ -428,6 +432,7 @@ function finalizeParsedStructure({ pdbId, title, chainMap, helixRanges, sheetRan
           for (const s of sheetRanges) {
             if (s.chain === chainId && r.resSeq >= s.start && r.resSeq <= s.end) {
               r.ss = 'SHEET';
+              r.secondaryStart = s.start;
               break;
             }
           }
@@ -448,6 +453,7 @@ function finalizeParsedStructure({ pdbId, title, chainMap, helixRanges, sheetRan
     chains.push({
       id: chainId,
       isNucleic,
+      inferredSS: !isNucleic && !hasExplicitSS,
       residues,
       length: residues.length,
       helixPct: Math.round((helixCount / residues.length) * 100),

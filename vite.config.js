@@ -4,6 +4,6 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist',
-    chunkSizeWarningLimit: 900
+    chunkSizeWarningLimit: 1100
   }
 });
