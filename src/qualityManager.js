@@ -87,6 +87,12 @@ export const QUALITY_PRESETS = {
   }
 };
 
+// The featured ride adapts on phones. Explicit graphics choices remain available.
+export function resolveLinkedQuality(value, { coarsePointer, mobile } = {}) {
+  if (value !== 'desktop-ultra') return value;
+  return coarsePointer || mobile ? 'auto' : 'ultra';
+}
+
 export function detectInitialTier({
   coarsePointer = false,
   smallViewport = false,

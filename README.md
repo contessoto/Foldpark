@@ -6,9 +6,9 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 
 [![Rotating Foldpark tracks for myoglobin (PDB 1MBN) and chromosome 1 in A549 (NDB), with the Comet and Nova carts spinning above them](gallery/foldpark-rotation.gif)](https://contessotolab.org/foldpark/)
 
-| Comet on myoglobin · Ultra (1MBN) | Orbit on chromosome 22 · A673 (ENCODE) |
+| Comet on myoglobin (1MBN) · Ultra on desktop, Auto on mobile | Orbit on chromosome 22 · A673 (ENCODE) |
 | --- | --- |
-| [![Two red Comet cars climbing helix A at valine 10 in myoglobin, with Ultra graphics](gallery/myoglobin-ultra.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=comet&cam=chase&speed=0.65&quality=ultra) | [![Orbit following the purple B3 track on chromosome 22 in A673](gallery/encode-a673-chromosome-22.webp)](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule) |
+| [![Two red Comet cars climbing helix A at valine 10 in myoglobin, with Ultra graphics](gallery/myoglobin-ultra.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=comet&cam=chase&speed=0.65&quality=desktop-ultra) | [![Orbit following the purple B3 track on chromosome 22 in A673](gallery/encode-a673-chromosome-22.webp)](https://contessotolab.org/foldpark/?encode=ENCFF837YND&trajectory=replica1_chr22&cam=chase&closed=0&theme=aurora&smooth=90&color=ss&atoms=0&supports=0&speed=0.85&chains=0&cart=capsule) |
 
 ## Take a ride
 
@@ -40,6 +40,7 @@ On narrow screens, tap the speed value at the bottom right, drag the slider, the
 - The [NDB chromosome library](https://contessotolab.org/foldpark/?chromosome) opens with chromosome 1 in A549 from Contessoto et al. (2020). Smoothing changes the track geometry. The source beads show the original positions.
 - In **Ride settings → Basic**, enable **Contact map** to see which parts of the structure come close in 3D. The map is off by default. [Try it with ubiquitin](https://contessotolab.org/foldpark/?pdb=1UBQ&theme=black&cart=jet&cam=chase&speed=0.65&supports=0&contacts=1&closed=0).
 - In **Camera & VR**, choose **Reset view** to face forward again. Open **Capture** for **Save PNG** or **Record Clip** (12 seconds, silent).
+- Rides start with the track alone. In **Ride settings → Advanced → Visuals & export**, enable **Cα atoms** to see the backbone and cofactors, or **Other chains** to see neighboring chains. For chromosomes, use **Visuals → Source chromatin beads**.
 - Graphics adapt to your device by default. To set the quality manually, open **Ride settings → Advanced → Visuals & export → Graphics**.
 
 ## Run locally

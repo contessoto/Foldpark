@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createQualityController, detectInitialTier } from './qualityManager.js';
+import { createQualityController, detectInitialTier, resolveLinkedQuality } from './qualityManager.js';
+
+test('the featured ride adapts on mobile and keeps Ultra on desktop', () => {
+  assert.equal(resolveLinkedQuality('desktop-ultra', { coarsePointer: true }), 'auto');
+  assert.equal(resolveLinkedQuality('desktop-ultra', { mobile: true }), 'auto');
+  assert.equal(resolveLinkedQuality('desktop-ultra', { coarsePointer: false, mobile: false }), 'ultra');
+  for (const mode of [null, 'auto', 'performance', 'balanced', 'high', 'ultra']) {
+    assert.equal(resolveLinkedQuality(mode, { coarsePointer: true }), mode);
+  }
+});
 
 test('desktop hardware defaults to ultra while coarse-pointer mobile defaults to balanced', () => {
   assert.equal(detectInitialTier({ coarsePointer: false, smallViewport: false, deviceMemory: 8 }), 'ultra');

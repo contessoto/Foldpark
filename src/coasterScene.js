@@ -197,6 +197,7 @@ export class CoasterWorld {
     this.molecularGroup = new THREE.Group();
     this.supportsGroup = new THREE.Group();
     this.landmarksGroup = new THREE.Group();
+    this.fadingSigns = [];
     this.scene.add(this.envGroup, this.trackGroup, this.molecularGroup, this.supportsGroup, this.landmarksGroup);
 
     // 2-Car Coaster Train + Articulated Drawbar Coupler + WebXR Rider Rig
@@ -249,9 +250,9 @@ export class CoasterWorld {
     this.cameraMode = 'cockpit'; // 'cockpit' | 'chase' | 'orbit' | 'stereo'
     this.theme = theme;
     this.colorMode = 'ss';       // 'ss' | 'rainbow' | 'hydro' | 'bfactor'
-    this.showAtoms = true;
+    this.showAtoms = false;
     this.showSupports = true;
-    this.showOtherChains = true;
+    this.showOtherChains = false;
 
     this.appliedTier = this.quality.tier;
     this._syncPostPipeline();
@@ -688,6 +689,9 @@ export class CoasterWorld {
     this._disposeGroup(this.molecularGroup);
     this._disposeGroup(this.supportsGroup);
     this._disposeGroup(this.landmarksGroup);
+    this.fadingSigns.length = 0;
+    this.atomDetails = null;
+    this.otherChainPoints = [];
 
     const preset = this.quality.preset;
     const colors = this._computeSampleColors(track);
@@ -750,10 +754,7 @@ export class CoasterWorld {
 
     buildSupportTowers(track, SPINE_DEPTH, this.supportsGroup, preset.contactShadows, structure);
 
-    // 4. Molecular Authenticity Layer (True CA Spheres + Ghost Backbone + Background Chains + Glowing Ligands & Bonds)
-    this._buildMolecularLayer(structure, track);
-
-    // 5. Architectural Station Portals (N-TER, C-TER) & Residue Milestone Signs
+    // 4. Architectural Station Portals (N-TER, C-TER) & Residue Milestone Signs
     this._buildLandmarks(track);
 
     // Frame OrbitControls nicely around the protein/chromosome park
@@ -911,7 +912,6 @@ export class CoasterWorld {
     }
 
     // B. Other polymer chains in multi-chain complexes (e.g. Histone octamer in 1AOI, dimer partner in 1TIM!)
-    this.otherChainPoints = [];
     structure.chains.forEach((ch, cIdx) => {
       if (ch.id === track.chain.id || ch.residues.length < 4) return;
       const pts = ch.residues.map(r => track.toWorld(r));
@@ -945,6 +945,9 @@ export class CoasterWorld {
 
     if (isChromosome) return;
 
+    // Keep ligand geometry, lights and labels separate from the track gates.
+    this.atomDetails = new THREE.Group();
+    this.landmarksGroup.add(this.atomDetails);
     // C. Glowing Cofactors, Chromophores, Covalent Cofactor Bonds & Metal Ions (HEM, CRO, CA, MN, ZN, FE)
     let lightsAdded = 0;
     const upVec = new THREE.Vector3(0, 1, 0);
@@ -977,7 +980,7 @@ export class CoasterWorld {
           })
         );
         atomMesh.position.copy(wPt);
-        this.landmarksGroup.add(atomMesh);
+        this.atomDetails.add(atomMesh);
       }
 
       // Render real covalent & metal-coordination bonds within cofactors (e.g. Heme porphyrin + Fe2+ in 1MBN)
@@ -1003,7 +1006,7 @@ export class CoasterWorld {
               const bond = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, wLen, 8), bondMat);
               bond.position.copy(ai.world).lerp(aj.world, 0.5);
               bond.quaternion.setFromUnitVectors(upVec, diff.divideScalar(wLen));
-              this.landmarksGroup.add(bond);
+              this.atomDetails.add(bond);
             }
           }
         }
@@ -1015,7 +1018,7 @@ export class CoasterWorld {
         const lightHex = lig.resName === 'CRO' ? '#10b981' : (lig.resName.startsWith('HE') ? '#fb7185' : '#4ade80');
         const ptLight = new THREE.PointLight(lightHex, isHeroCofactor ? 16 : 10, 38, 1.5);
         ptLight.position.copy(ligCenter);
-        this.landmarksGroup.add(ptLight);
+        this.atomDetails.add(ptLight);
 
         const label = makeTextBannerSprite(
           lig.resName === 'CRO' ? 'GFP CHROMOPHORE (CRO)' : `COFACTOR ${lig.resName}`,
@@ -1025,7 +1028,8 @@ export class CoasterWorld {
         );
         label.position.copy(ligCenter).add(new THREE.Vector3(0, 2.7, 0));
         label.scale.set(3.2, 0.90, 1);
-        this.landmarksGroup.add(label);
+        this.atomDetails.add(label);
+        this.fadingSigns.push(label);
         lightsAdded++;
       }
     }
@@ -1046,7 +1050,7 @@ export class CoasterWorld {
           );
           cable.position.copy(mid);
           cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(p2, p1).normalize());
-          this.landmarksGroup.add(cable);
+          this.atomDetails.add(cable);
         }
       }
     }
@@ -1105,6 +1109,7 @@ export class CoasterWorld {
       sign.position.copy(pos);
       sign.scale.set(2.9, 0.82, 1);
       this.landmarksGroup.add(sign);
+      this.fadingSigns.push(sign);
     }
   }
 
@@ -1155,6 +1160,11 @@ export class CoasterWorld {
     this.supportsGroup.visible = this.showSupports && !this.boarding;
     this.trailCar.visible = !this.boarding;
     updateTrainCoupler(this.trainCoupler, this.leadCar, this.trailCar, !this.boarding);
+    // Build optional overlays only on first use for this track.
+    if (this.track && (this.showAtoms || this.showOtherChains) && !this.molecularGroup.children.length) {
+      this._buildMolecularLayer(this.structure, this.track);
+    }
+    if (this.atomDetails) this.atomDetails.visible = this.showAtoms;
     for (const child of this.molecularGroup.children) {
       if (child.name === 'activeAtoms') child.visible = this.showAtoms;
       if (child.name === 'otherChains') child.visible = this.showOtherChains;
@@ -1300,10 +1310,8 @@ export class CoasterWorld {
     if (this.landmarksGroup.visible) {
       const cam = this.renderer.xr.isPresenting ? this.headsetCamera : orbiting ? this.orbitCamera : this.rideCamera;
       const eye = cam.getWorldPosition(this.signEye ??= new THREE.Vector3());
-      for (const obj of this.landmarksGroup.children) {
-        // The two gate signs are parented to their arches. Fade only the
-        // individual progress signs that would be unreadably small or too close.
-        if (!obj.isSprite) continue;
+      // Gate signs stay on their arches. Only progress and cofactor labels fade.
+      for (const obj of this.fadingSigns) {
         const distance = obj.position.distanceTo(eye);
         obj.material.opacity = THREE.MathUtils.smoothstep(distance, 1.6, 4) *
           (1 - THREE.MathUtils.smoothstep(distance, 12, 24));

@@ -29,11 +29,11 @@ Open **Circuits** to compare track shapes. Under **Cart**, choose Comet, Pulse, 
 
 ## Protein rides
 
-| Helix A · Skylark cockpit | Helix A · Comet in Ultra |
+| Helix A · Skylark cockpit | Helix A · Comet in third person |
 | --- | --- |
-| [![View from Skylark climbing a pink α-helix in myoglobin](myoglobin-helix-loop.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=jet&cam=cockpit&speed=0.65&atoms=0&supports=0) | [![Two red Comet cars climbing helix A at valine 10 in myoglobin, with Ultra graphics](myoglobin-ultra.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=comet&cam=chase&speed=0.65&quality=ultra) |
+| [![View from Skylark climbing a pink α-helix in myoglobin](myoglobin-helix-loop.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=jet&cam=cockpit&speed=0.65&atoms=0&supports=0) | [![Two red Comet cars climbing helix A at valine 10 in myoglobin, with Ultra graphics](myoglobin-ultra.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&theme=cellular&cart=comet&cam=chase&speed=0.65&quality=desktop-ultra) |
 
-Both cameras are at valine 10 in myoglobin. Use **1** for the cockpit or **2** to follow the cart. The Comet link opens with **Ultra (Desktop)** graphics. The standard setting is **Auto (Adaptive)**.
+Both cameras are at valine 10 in myoglobin. Use **1** for the cockpit or **2** to follow the cart. The Comet link opens in **Ultra** on desktop and **Auto** on mobile. To show the backbone and heme during the ride, enable **Cα atoms** under **Ride settings → Advanced → Visuals & export**.
 
 | Green fluorescent protein (1EMA) · Aurora Fjord | Following a β-strand · Skylark chase view |
 | --- | --- |

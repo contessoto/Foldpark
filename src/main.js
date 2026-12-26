@@ -6,6 +6,7 @@ import { createGuidedRide } from './guidedRide.js';
 import { nextRideCamera } from './rideCamera.js';
 import { parseStructureText, getResidueFullName } from './pdbParser.js';
 import { buildCoasterTrack, sampleTrackAtU, stepCoasterPhysics } from './coasterMath.js';
+import { resolveLinkedQuality } from './qualityManager.js';
 import { CoasterWorld } from './coasterScene.js';
 import { parseChromosomeFile } from './chromosome.js';
 import { loadEncodeRide } from './encodeLibrary.js';
@@ -66,16 +67,19 @@ const linkedTheme = initialParams.get('theme');
 if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
   themeSelect.value = linkedTheme;
 }
-const linkedQuality = initialParams.get('quality');
+const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+const linkedQuality = resolveLinkedQuality(initialParams.get('quality'), {
+  coarsePointer: touchFirst,
+  mobile: navigator.userAgentData?.mobile
+});
 if (qualitySelect && [...qualitySelect.options].some(option => option.value === linkedQuality)) {
   qualitySelect.value = linkedQuality;
 }
 const world = new CoasterWorld(viewportEl, themeSelect.value, qualitySelect?.value || 'auto');
 const audio = new CoasterAudio();
-const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 const compactRideScreen = window.matchMedia('(max-width: 1280px)');
 const viewByLibrary = {
-  protein: { smoothing: document.getElementById('smooth-slider').valueAsNumber / 100, sourceBeads: true },
+  protein: { smoothing: document.getElementById('smooth-slider').valueAsNumber / 100, sourceBeads: false },
   chromosome: { smoothing: 0.90, sourceBeads: false }
 };
 
@@ -241,7 +245,7 @@ function syncStructureControls() {
     source.textContent = model.credit || ('ENCODE · ' + model.id + ' ↗');
   }
   document.getElementById('file-label').textContent = chrom ? 'Open .ndb / .cndb' : 'Open .pdb / .cif';
-  document.getElementById('beads-label').textContent = chrom ? 'Source chromatin beads' : 'Cα Atoms';
+  document.getElementById('beads-label').textContent = chrom ? 'Source chromatin beads' : 'Cα atoms';
   document.getElementById('smooth-label').textContent = chrom ? 'Chromosome track smoothing' : 'Track smoothing';
   document.getElementById('smooth-fine').textContent = chrom ? 'Follow individual beads' : 'More detail';
   document.getElementById('smooth-broad').textContent = chrom ? 'Broader curves' : 'Rounder turns';
