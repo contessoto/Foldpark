@@ -41,6 +41,27 @@ const themeSelect = document.getElementById('theme-select');
 const qualitySelect = document.getElementById('quality-select');
 const speedSlider = document.getElementById('speed-slider');
 const initialParams = new URLSearchParams(location.search);
+// Start the requested bundled structure while WebGL initializes. Leave remote
+// lookups, ENCODE and custom files on their existing on-demand paths.
+function bundledPath(id) {
+  if (Object.hasOwn(chromosomeModels, id)) return chromosomeModels[id].path || './chromosomes/' + id + '.ndb';
+  return PRESET_IDS.has(id) ? './pdbs/' + id + '.pdb' : null;
+}
+
+function initialStructure(params) {
+  if (params.has('encode')) return null;
+  const id = params.has('chromosome') ? params.get('chromosome') || DEFAULT_NDB_MODEL
+    : (params.get('pdb') || '1MBN').trim().toUpperCase();
+  const path = bundledPath(id);
+  if (!path) return null;
+  const response = fetch(path);
+  if (path.endsWith('.cndb')) {
+    // The reader is only needed for HDF5. Its normal import handles failures.
+    import('hdf5-indexed-reader/dist/hdf5-indexed-reader.esm.js').catch(() => {});
+  }
+  return { path, response };
+}
+let firstRequest = initialStructure(initialParams);
 const linkedTheme = initialParams.get('theme');
 if ([...themeSelect.options].some(option => option.value === linkedTheme)) {
   themeSelect.value = linkedTheme;
@@ -425,8 +446,10 @@ async function loadPreset(id, preferredChain = null) {
   }
   showStatus(`Loading ${chrom ? chromosomeModels[id].title : id}…`, false, 0);
   try {
-    const path = chrom ? (chromosomeModels[id].path || './chromosomes/' + id + '.ndb') : './pdbs/' + id + '.pdb';
-    const response = await fetch(path);
+    const path = bundledPath(id);
+    const requestForPath = firstRequest?.path === path ? firstRequest.response : fetch(path);
+    firstRequest = null;
+    const response = await requestForPath;
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const parsed = chrom ? await parseChromosomeFile(new File([await response.blob()], path.split('/').pop()))
       : parseStructureText(await response.text(), path);
