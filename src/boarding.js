@@ -60,7 +60,7 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
     for (const button of types) button.setAttribute('aria-pressed', String(chrom === (button.dataset.category === 'chromosome')));
     const count = chain.length.toLocaleString('en-US') + (chrom ? ' beads' : chain.isNucleic ? ' nucleotides' : ' residues');
     const heading = item?.name || (model ? 'Chromosome ' + model.chromosome.replace(/^chr/, '') :
-      chrom ? 'Chromosome ' + String(chainId).replace(/^chr/i, '') : id || structure.pdbId || 'Local structure');
+      chrom ? ('Chromosome ' + String(chainId).replace(/^chr(?:omosome)?\s*/i, '')).trim() : id || structure.pdbId || 'Local structure');
     el('circuit-number').textContent = item ? 'Circuit ' + pad(current()+1) + ' / ' + pad(list().length) : 'Custom circuit';
     el('circuit-title').textContent = heading;
     el('circuit-title').classList.toggle('long-title', heading.length > 13);

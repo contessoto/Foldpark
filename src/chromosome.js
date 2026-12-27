@@ -111,49 +111,6 @@ export function parseNDBText(text, filename = 'chromosome.ndb') {
   return finishStructure(filename, titles.join(' '), polymers);
 }
 
-// Cache nearby HDF5 reads, including repeated lookups in variable-length string
-// heaps. Frame data comes straight from Blob slices, independent of file size.
-function localReader(file) {
-  const pages = new Map();
-  const pageSize = 65536;
-  return { async read(start, length) {
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length < 0 || start > file.size) {
-      throw Error('Invalid HDF5 file offset.');
-    }
-    const end = Math.min(file.size, start + length);
-    const base = Math.floor(start / pageSize) * pageSize;
-    if (end > base + pageSize) return file.slice(start, end).arrayBuffer();
-    if (!pages.has(base)) {
-      if (pages.size >= 16) pages.delete(pages.keys().next().value);
-      pages.set(base, await file.slice(base, Math.min(file.size, base + pageSize)).arrayBuffer());
-    }
-    return pages.get(base).slice(start - base, end - base);
-  } };
-}
-
-function firstFrame(keys) {
-  return keys.filter(k => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b))[0];
-}
-
-async function readFrame(group, frames, frameId) {
-  const frame = await frames.get(frameId);
-  const dims = await frame.shape;
-  if (dims.length !== 2 || dims[1] !== 3 || dims[0] < MIN_BEADS) throw Error('Invalid CNDB frame dimensions.');
-  const n = dims[0];
-  const xyz = await frame.value;
-  const keys = await group.keys;
-  const attrs = await group.attrs;
-  const types = keys.includes('types') ? await (await group.get('types')).value : null;
-  let bp = null;
-  if (keys.includes('genomic_position') && String(attrs.genomic_position_provenance) !== 'bead_index_only') {
-    const intervals = await group.get('genomic_position');
-    const shape = await intervals.shape;
-    if (shape.length !== 2 || shape[0] !== n || shape[1] !== 2) throw Error('Invalid CNDB genomic intervals.');
-    bp = await intervals.value;
-  }
-  return beadsFromColumns(n, xyz, types, bp);
-}
-
 function beadsFromColumns(n, xyz, types, bp) {
   if (xyz.length !== n * 3 || (types && types.length !== n) || (bp && bp.length !== 2 * n)) {
     throw Error('CNDB annotations and coordinates have different bead counts.');
@@ -169,42 +126,25 @@ export function chromosomeFromColumns(id, title, chain, count, coordinates, type
   return finishStructure(id, title, new Map([[chain, beads]]));
 }
 
-function chromosomeId(value, fallback) {
-  const name = String(value ?? '').trim();
-  if (!name || name.toLowerCase() === 'unknown') return fallback;
-  return name.toLowerCase().startsWith('chr') ? name : 'chr' + name;
-}
-
 export async function parseChromosomeFile(file) {
   const filename = file.name || 'chromosome.cndb';
-  if (/\.ndb$/i.test(filename)) return parseNDBText(await file.text(), filename);
-  const { openH5File } = await import('hdf5-indexed-reader/dist/hdf5-indexed-reader.esm.js');
-  const h5 = await openH5File({reader: localReader(file)});
-  const keys = await h5.keys;
-  const attrs = await h5.attrs;
-  const polymers = new Map();
-  const rootFrame = firstFrame(keys);
-  if (rootFrame !== undefined) {
-    const id = chromosomeId(attrs.chromosome, 'Chromosome');
-    polymers.set(id, await readFrame(h5, h5, rootFrame));
+  const magic = String.fromCharCode(...new Uint8Array(await file.slice(0, 8).arrayBuffer()));
+  let chains, title = '';
+  if (magic === 'CNDB5\r\n\x1a') {
+    const { readCNDB5 } = await import('./cndb5.js');
+    chains = await readCNDB5(file);
   } else {
-    // Replicates of one chromosome are alternative conformations. Use the
-    // earliest numbered replicate per chromosome and its first numeric frame.
-    const groups = keys.filter(k => !['Header', '_index'].includes(k))
-      .sort((a, b) => a.localeCompare(b, 'en', {numeric: true}));
-    for (const key of groups) {
-      const group = await h5.get(key);
-      const groupKeys = await group.keys;
-      if (!Array.isArray(groupKeys) || !groupKeys.includes('spatial_position')) continue;
-      const attrs = await group.attrs;
-      const suffix = /(?:^|_)(chr[^/]+)$/i.exec(key)?.[1];
-      const id = chromosomeId(attrs.chromosome, suffix || key);
-      if (polymers.has(id)) continue;
-      const frames = await group.get('spatial_position');
-      const frame = firstFrame(await frames.keys);
-      if (frame !== undefined) polymers.set(id, await readFrame(group, frames, frame));
+    const base = magic === 'CNDB4S\r\n' || magic === 'CNDB41\r\n' ? 16384 : 0;
+    if (!base && magic !== '\x89HDF\r\n\x1a\n' && /\.ndb$/i.test(filename)) {
+      return parseNDBText(await file.text(), filename);
     }
+    const { readHdf5CNDB } = await import('./cndbHdf5.js');
+    ({chains, title} = await readHdf5CNDB(file, base));
   }
-  if (!polymers.size) throw Error('No CNDB coordinate frames found in this HDF5 file.');
-  return finishStructure(filename, String(attrs.ndb_dataset || ''), polymers);
+  const polymers = new Map();
+  for (const {name, xyz, types, intervals} of chains) {
+    const id = !name || name === '/' ? 'Chromosome' : name;
+    polymers.set(id, beadsFromColumns(xyz.length / 3, xyz, types, intervals));
+  }
+  return finishStructure(filename, title, polymers);
 }
