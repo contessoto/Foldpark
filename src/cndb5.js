@@ -1,4 +1,4 @@
-// Native CNDB 5.0. This is a snapshot reader, not a trajectory converter.
+// Native CNDB 5.0 and 5.1. This is a snapshot reader, not a trajectory converter.
 // See OpenMiChroM/docs/source/Reference/cndb_archive_layout.rst.
 const HEAD = 32768;
 const CATALOG = 2 * 1024 * 1024;
@@ -139,20 +139,22 @@ async function read(file, start, length) {
 
 function directory(bytes, size) {
   const header = view(bytes);
-  check([67, 78, 68, 66, 53, 13, 10, 26].every((byte, i) => bytes[i] === byte), 'signature');
+  const magic = String.fromCharCode(...bytes.subarray(0, 8));
+  check(magic === 'CNDB5\r\n\x1a' || magic === 'CNDB51\r\n', 'signature');
   check(header.getBigUint64(8, true) === BigInt(size), 'file size');
   const end = 24 + header.getUint32(16, true);
   check(end > 24 && end <= HEAD && !bytes.subarray(end).some(Boolean), 'directory or padding');
   const data = bytes.subarray(24, end);
   check(checksum(data) === header.getUint32(20, true), 'directory checksum');
-  return data;
+  return {data, is51: magic === 'CNDB51\r\n'};
 }
 
-function selectNames(names) {
+function selectNames(names, requested) {
   const chosen = new Map();
   for (const name of names) {
     check((name === '/' && names.length === 1) ||
       (name && !/[\/\0]/.test(name) && name !== '.' && name !== '..'), 'trajectory name');
+    if (requested !== undefined && name !== requested) continue;
     const parts = /^replica(\d+)_(chr.+)$/i.exec(name);
     if (!parts) {
       chosen.set(name, name);
@@ -200,8 +202,10 @@ async function descriptors(file, root, names, selected) {
   return result;
 }
 
-function layout(entry, size, name) {
+function layout(entry, size, name, is51) {
   check(record(entry) && ['<f4', '>f4', '<f8', '>f8'].includes(entry.dtype), 'coordinate dtype');
+  // A 5.1 assembly can contain unmodified 5.0 trajectories.
+  check(!('codec' in entry) || (is51 && entry.codec === 'adaptive'), 'tile codec');
   const {count, beads, first, step, prefix, offset, identity} = entry;
   const width = Number(entry.dtype[2]);
   check(uint(count, 10_000_000) && count && uint(beads, 1_000_000) && beads, 'browser frame dimensions');
@@ -235,7 +239,7 @@ function layout(entry, size, name) {
     let stride = 0;
     for (const [j, len] of slots.entries()) {
       const n = Math.min(blockSize, beads - j * blockSize);
-      check(uint(len, 8 + n * 3 * width) && len > 8, 'slot size');
+      check(uint(len, 8 + n * 3 * width) && len >= (entry.codec === 'adaptive' ? 10 : 9), 'slot size');
       stride += len;
     }
     if (!row) firstStride = stride;
@@ -261,14 +265,98 @@ async function validateIds(file, entry) {
   }
 }
 
-async function decodeBlock(payload, count, width, little, xyz, base) {
-  const raw = width * count;
-  if (payload.length === raw) {
+function checkBits(bytes, bits) {
+  check(bytes.length === Math.ceil(bits / 8) &&
+    (bits % 8 === 0 || !(bytes.at(-1) >> (bits % 8))), 'packed length or padding');
+}
+
+function unpack(payload, words) {
+  const width = words.BYTES_PER_ELEMENT;
+  const rows = words.length / 3;
+  const masked = payload[0] === 4;
+  let pos = 1, observed = rows;
+  const missing = i => masked && (payload[1 + (i >> 3)] & (1 << (i & 7)));
+  if (masked) {
+    pos += Math.ceil(rows / 8);
+    checkBits(payload.subarray(1, pos), rows);
+    for (let i = 0; i < rows; i++) if (missing(i)) observed--;
+  }
+  // The first observed XYZ is absolute and little-endian even for >f4 / >f8.
+  const previous = [];
+  if (observed) {
+    check(pos + 3 * width <= payload.length, 'packed origin');
     const data = view(payload);
-    for (let i = 0; i < count; i++) {
-      xyz[base + i] = width === 4 ? data.getFloat32(i * 4, little) : data.getFloat64(i * 8, little);
+    for (let j = 0; j < 3; j++, pos += width) {
+      previous.push(width === 4 ? BigInt(data.getUint32(pos, true)) : data.getBigUint64(pos, true));
     }
-    return;
+  }
+  const shifts = [], widths = [];
+  let rowBits = 0;
+  if (observed > 1) {
+    check(pos + 6 <= payload.length, 'packed header');
+    for (let j = 0; j < 3; j++) {
+      const shift = payload[pos + j], bits = payload[pos + 3 + j];
+      check(shift < 8 * width && shift + bits <= 8 * width, 'packed field width');
+      shifts.push(BigInt(shift));
+      widths.push(bits);
+      rowBits += bits;
+    }
+    pos += 6;
+  }
+  checkBits(payload.subarray(pos), Math.max(0, observed - 1) * rowBits);
+
+  // Fields are LSB-first across byte and row boundaries; gaps don't advance prediction.
+  let pending = 0n, available = 0, first = true;
+  for (let i = 0; i < rows; i++) {
+    if (missing(i)) {
+      words.fill(width === 4 ? 0x7fc00000 : 0x7ff8000000000000n, i * 3, i * 3 + 3);
+      continue;
+    }
+    for (let j = 0; j < 3; j++) {
+      if (!first) {
+        const bits = widths[j];
+        while (available < bits) {
+          pending |= BigInt(payload[pos++]) << BigInt(available);
+          available += 8;
+        }
+        const z = BigInt.asUintN(bits, pending);
+        pending >>= BigInt(bits);
+        available -= bits;
+        const delta = ((z >> 1n) ^ -(z & 1n)) << shifts[j];
+        previous[j] = BigInt.asUintN(width * 8, previous[j] + delta);
+      }
+      words[i * 3 + j] = width === 4 ? Number(previous[j]) : previous[j];
+    }
+    first = false;
+  }
+}
+
+function copyRaw(bytes, words, little) {
+  const data = view(bytes);
+  for (let i = 0; i < words.length; i++) {
+    words[i] = words.BYTES_PER_ELEMENT === 4 ? data.getUint32(i * 4, little) : data.getBigUint64(i * 8, little);
+  }
+}
+
+async function decodeBlock(payload, words, little, adaptive) {
+  const count = words.length, width = words.BYTES_PER_ELEMENT;
+  const raw = words.byteLength;
+  if (payload.length === raw) return copyRaw(payload, words, little);
+  if (adaptive) {
+    check(payload.length >= 2 && payload.length < raw, 'adaptive block length');
+    const tag = payload[0];
+    if (tag === 3 || tag === 4) return unpack(payload, words);
+    payload = payload.subarray(1);
+    if (tag === 2) {
+      const planes = await inflate(payload, raw);
+      check(planes.length === raw, 'shuffled byte planes');
+      const bytes = new Uint8Array(raw);
+      for (let j = 0; j < width; j++) {
+        for (let i = 0; i < count; i++) bytes[i * width + j] = planes[j * count + i];
+      }
+      return copyRaw(bytes, words, little);
+    }
+    check(tag === 1, 'adaptive tile tag');
   }
   const cut = (width - 2) * count;
   check(payload.length > cut && payload.length < raw, 'encoded block length');
@@ -277,15 +365,12 @@ async function decodeBlock(payload, count, width, little, xyz, base) {
   // The codec predicts IEEE words per axis, not numerical coordinate deltas.
   // Restore each bit pattern exactly, including negative zero and missing sites.
   const previous = [0n, 0n, 0n];
-  const bits = new DataView(new ArrayBuffer(width));
   for (let i = 0; i < count; i++) {
     let u = BigInt(high[i + count] * 256 + high[i]);
     for (let j = width - 3; j >= 0; j--) u = (u << 8n) | BigInt(payload[j * count + i]);
     const delta = (u >> 1n) ^ -(u & 1n);
     const word = previous[i % 3] = BigInt.asUintN(width * 8, previous[i % 3] + delta);
-    if (width === 4) bits.setUint32(0, Number(word));
-    else bits.setBigUint64(0, word);
-    xyz[base + i] = width === 4 ? bits.getFloat32(0) : bits.getFloat64(0);
+    words[i] = width === 4 ? Number(word) : word;
   }
 }
 
@@ -294,6 +379,8 @@ async function firstFrame(file, entry, plan) {
   const bytes = await read(file, entry.offset, firstStride);
   const frame = view(bytes);
   const xyz = width === 4 ? new Float32Array(entry.beads * 3) : new Float64Array(entry.beads * 3);
+  // Write unsigned words directly to preserve all IEEE patterns, including noncanonical NaNs.
+  const words = width === 4 ? new Uint32Array(xyz.buffer) : new BigUint64Array(xyz.buffer);
   const rowAndBlock = new Uint8Array(8); // row zero even when the first ID is not zero
   let pos = 0;
   for (const [j, slot] of slots.entries()) {
@@ -305,7 +392,8 @@ async function firstFrame(file, entry, plan) {
     check(checksum(rowAndBlock, payload) === expected, 'coordinate checksum');
     check(!bytes.subarray(pos + 8 + length, pos + slot).some(Boolean), 'slot padding');
     const start = j * blockSize;
-    await decodeBlock(payload, Math.min(blockSize, entry.beads - start) * 3, width, entry.dtype[0] === '<', xyz, start * 3);
+    await decodeBlock(payload, words.subarray(start * 3, (start + blockSize) * 3),
+      entry.dtype[0] === '<', entry.codec === 'adaptive');
     pos += slot;
   }
   return xyz;
@@ -396,21 +484,24 @@ function columns(tree, root, name, beads) {
   return {name: suffix || fallback, types, intervals};
 }
 
-export async function readCNDB5(file) {
+export async function readCNDB5(file, {id, firstFrame: firstID, frameCount} = {}) {
   check(uint(file.size) && file.size >= HEAD, 'file size');
-  const header = directory(await read(file, 0, HEAD), file.size);
-  const root = parsePage(await inflate(header, CATALOG));
+  const {data, is51} = directory(await read(file, 0, HEAD), file.size);
+  const root = parsePage(await inflate(data, CATALOG));
+  check(is51 ? root.version === '5.1' : !('version' in root), 'directory version');
   check(record(root.trajectories), 'directory');
   checkSpan(root.metadata, file.size);
   const names = root.trajectories[order];
-  const selected = selectNames(names);
+  const selected = selectNames(names, id);
   const entries = await descriptors(file, root, names, selected);
   const global = await metadata(file, root.metadata);
   const output = [];
   let total = 0;
   for (const name of selected) {
     const entry = entries[name];
-    const plan = layout(entry, file.size, name);
+    const plan = layout(entry, file.size, name, is51);
+    if (firstID !== undefined) check(String(entry.first) === String(firstID), 'first frame ID');
+    if (frameCount !== undefined) check(entry.count === frameCount, 'frame count');
     total += entry.beads;
     check(total <= 2_000_000, 'browser bead limit');
     await validateIds(file, entry);

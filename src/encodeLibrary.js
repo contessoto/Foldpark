@@ -1,6 +1,7 @@
 import { chromosomeFromColumns } from './chromosome.js';
 
-const base = `${import.meta.env.BASE_URL}chromosomes/encode/`;
+const base = `${import.meta.env?.BASE_URL ?? './'}chromosomes/encode/`;
+const MAX_RANGE = 4 * 1024 * 1024;
 const sampleIndexes = new Map();
 let catalog;
 
@@ -65,7 +66,7 @@ function rangeReader(model, signal) {
   return { async read(start, length) {
     const end = start + length;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) ||
-        start < 0 || length < 0 || end > model.size || length > 4 * 1024 * 1024) {
+        start < 0 || length < 0 || end > model.size || length > MAX_RANGE) {
       throw Error('Invalid ENCODE frame range.');
     }
     if (!length) return new ArrayBuffer(0);
@@ -85,6 +86,29 @@ export async function loadEncodeRide(id, trajectoryId, { signal } = {}) {
   const records = await getEncodeTrajectories(id, { signal });
   const trajectory = trajectoryId ? records.find(record => record.id === trajectoryId) : records[0];
   if (!trajectory) throw Error('This chromosome and replica are absent from the ENCODE file.');
+  const chain = `chr${trajectory.chromosome}`;
+  const title = `${model.biosample} · ${chain} · ${model.assembly} · replica ${trajectory.replica}, frame ${trajectory.firstFrame}`;
+  const reader = rangeReader(model, signal);
+  // This page is cached for both the HDF5 superblock and the native directory.
+  const magic = String.fromCharCode(...new Uint8Array(await reader.read(0, 8)));
+  if (magic.startsWith('CNDB5')) {
+    const { readCNDB5 } = await import('./cndb5.js');
+    // Native archives contain their own offsets. Keep the catalog's exact
+    // replica, chromosome and frame checks, not its HDF5 object addresses.
+    const file = {size: model.size, slice(start, end) {
+      return {async arrayBuffer() {
+        if (end - start <= MAX_RANGE) return reader.read(start, end - start);
+        const bytes = new Uint8Array(end - start);
+        for (let pos = start; pos < end; pos += MAX_RANGE) {
+          const chunk = await reader.read(pos, Math.min(MAX_RANGE, end - pos));
+          bytes.set(new Uint8Array(chunk), pos - start);
+        }
+        return bytes.buffer;
+      }};
+    }};
+    const [frame] = await readCNDB5(file, trajectory);
+    return chromosomeFromColumns(id, title, chain, frame.xyz.length / 3, frame.xyz, frame.types, frame.intervals);
+  }
   const { frameOffset, typesOffset, intervalsOffset } = trajectory;
   // The compact shipped index maps these aliases to the original object's header.
   // This skips the full embedded index, which can describe millions of other frames.
@@ -92,7 +116,7 @@ export async function loadEncodeRide(id, trajectoryId, { signal } = {}) {
   if (typesOffset != null) links.types = typesOffset;
   if (intervalsOffset != null) links.intervals = intervalsOffset;
   const { openH5File } = await import('hdf5-indexed-reader/dist/hdf5-indexed-reader.esm.js');
-  const h5 = await openH5File({ reader: rangeReader(model, signal), index: { '/': links } });
+  const h5 = await openH5File({ reader, index: { '/': links } });
   const frame = await h5.get('coordinates');
   const shape = await frame.shape;
   if (shape.length !== 2 || shape[1] !== 3 || shape[0] < 4) throw Error('Invalid ENCODE frame dimensions.');
@@ -111,7 +135,5 @@ export async function loadEncodeRide(id, trajectoryId, { signal } = {}) {
   const [coordinates, types, intervals] = await Promise.all([
     frame.value, column('types', 1), column('intervals', 2)
   ]);
-  const chain = `chr${trajectory.chromosome}`;
-  const title = `${model.biosample} · ${chain} · ${model.assembly} · replica ${trajectory.replica}, frame ${trajectory.firstFrame}`;
   return chromosomeFromColumns(id, title, chain, n, coordinates, types, intervals);
 }

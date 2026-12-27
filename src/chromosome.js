@@ -130,7 +130,7 @@ export async function parseChromosomeFile(file) {
   const filename = file.name || 'chromosome.cndb';
   const magic = String.fromCharCode(...new Uint8Array(await file.slice(0, 8).arrayBuffer()));
   let chains, title = '';
-  if (magic === 'CNDB5\r\n\x1a') {
+  if (magic.startsWith('CNDB5')) {
     const { readCNDB5 } = await import('./cndb5.js');
     chains = await readCNDB5(file);
   } else {
