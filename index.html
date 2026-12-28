@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Foldpark Studio — Protein &amp; Chromosome Coasters</title>
-  <meta name="description" content="Ride a protein or a 3D chromosome model. Explore helix loops, chromatin compartments and genomic intervals from the front seat." />
+  <title>Foldpark</title>
+  <meta name="description" content="Ride a protein or a 3D chromosome model. Follow helix loops, chromatin compartments and genomic intervals from the front seat." />
   <meta name="theme-color" content="#0b1122" />
   <meta property="og:title" content="Foldpark — Protein &amp; Chromosome Coasters" />
   <meta property="og:description" content="Turn a protein or chromosome structure into a 3D ride. Pick a structure and share your track." />
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="./src/boarding.css" />
   <link rel="stylesheet" href="./src/explore.css" />
   <link rel="stylesheet" href="./src/rideDisplay.css" />
-  <link rel="stylesheet" href="./src/studio.css" />
+  <link rel="stylesheet" href="./src/station.css" />
 </head>
 <body class="boarding">
   <div id="viewport"></div>
@@ -61,7 +61,7 @@
         <button type="button" id="view-source" aria-pressed="false"><i data-lucide="atom"></i>Structure</button>
         <button type="button" id="view-compare" aria-haspopup="dialog" title="Compare two positions in the original structure" disabled><i data-lucide="ruler"></i>Compare</button>
       </div>
-      <span><i data-lucide="mouse"></i> Drag to rotate <b>·</b> Click to explore</span>
+      <span><i data-lucide="mouse"></i> Drag to rotate <b>·</b> Click to select</span>
       <button type="button" id="spin-circuit" aria-pressed="false" aria-label="Auto-rotate" title="Auto-rotate"><i data-lucide="rotate-3d"></i></button>
       <button id="center-circuit" aria-label="Reset overview" title="Reset overview"><i data-lucide="focus"></i></button>
     </div>
@@ -103,7 +103,7 @@
       <button type="button" id="exit-ride" aria-label="Exit ride" title="Exit ride (Esc)"><i data-lucide="arrow-left"></i><span>Exit ride</span></button>
       <img class="brand-logo" src="./foldpark.svg" width="38" height="32" alt="" />
       <div>
-        <div class="brand-title">Foldpark<span id="studio-title">Studio</span></div>
+        <div class="brand-title">Foldpark</div>
         <div id="hud-protein-title" class="brand-subtitle">Loading structure...</div>
       </div>
     </div>
@@ -372,7 +372,7 @@
             <option value="reef">Twilight Reef</option>
             <option value="nebula">Nebula Observatory</option>
             <option value="night">Bioluminescent Night</option>
-            <option value="black">Black studio</option>
+            <option value="black">Black</option>
             <option value="day">Sunny Theme Park</option>
             <option value="lab">Clean Lab</option>
           </select>

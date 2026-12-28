@@ -34,7 +34,6 @@ export function openPairView(context) {
   let sites, winner, toastTimer;
   const scene = createPairScene(world.renderer,m);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const previousTitle = document.title;
   const dialog = document.createElement('dialog');
   dialog.id = 'pair-view';
   dialog.autofocus = true;
@@ -254,7 +253,7 @@ export function openPairView(context) {
       set('feedback',(answer===winner?'Correct! ':'')+letters[winner]+' is closer. '+
         (m.chrom?'Distances use the median spacing between adjacent beads.':order));
     }
-    get('ride').querySelector('span').textContent='Explore A + '+letters[winner];
+    get('ride').querySelector('span').textContent='Compare A + '+letters[winner];
   }
 
   function syncNames() {
@@ -267,7 +266,6 @@ export function openPairView(context) {
 
   function show({intro=false}={}) {
     sites=quiz?question:pair;
-    document.title = (quiz ? 'Challenge' : 'Compare') + ' · ' + title + ' — Foldpark Explore';
     dialog.classList.toggle('quiz',quiz);
     dialog.classList.toggle('predict',!revealed());
     pressed(get('quiz'),quiz);
@@ -436,7 +434,6 @@ export function openPairView(context) {
     if(about.open) about.close();
     dialog.close();
     dialog.remove();
-    document.title = previousTitle;
     scene.dispose();
     world.controls.enabled=wasEnabled;
     context.closed();

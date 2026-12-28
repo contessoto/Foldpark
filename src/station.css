@@ -1,10 +1,5 @@
-/* Studio station */
+/* Boarding area */
 :root { --orange:#ff8754; --rule:1px solid #c6ddff38; --glass:#07162a8f; }
-#studio-title { display:none; }
-.boarding #studio-title {
-  display:inline-block; font:650 10px/1 var(--space); letter-spacing:.16em; color:#ffac80;
-  margin-left:11px; vertical-align:middle; padding:0 0 1px;
-}
 .boarding #top-hud .brand-title { display:flex; align-items:center; }
 .boarding #circuit-types { border-radius:30px; background:#04102388; }
 #top-hud #circuit-types button { border-radius:22px; padding-inline:17px; }
@@ -83,16 +78,13 @@
   .chain-ruler { height:27px; }
   #chain-readout { font-size:11px; }
   #circuit-info { margin-right:4px; }
-  .boarding #studio-title { font-size:9px; margin-left:8px; }
 }
 @media (max-width:960px) {
-  .boarding #studio-title { display:none; }
   #station #circuit-legend button { padding-inline:6px; }
   #station #circuit-legend { gap:4px; }
 }
 @media (max-width:780px) and (min-height:521px) and (max-aspect-ratio:6/5), (max-width:780px) and (min-height:601px), (max-aspect-ratio:4/5) {
   .boarding #station { background:linear-gradient(180deg,#030910f7,#030d1eda 22%,#040a1914 49%,#03091b00 58%,#04091ae3 84%,#04091afc); }
-  .boarding #studio-title { display:inline-block; font-size:9px; }
   #circuit-title { margin-block:5px 8px; }
   #circuit-description { margin:8px 0 9px; font-size:13.5px; line-height:1.4; min-height:2.8em; }
   .circuit-nav { margin-top:0; }
@@ -128,7 +120,6 @@
   #station #circuit-legend { display:none; }
 }
 @media (max-width:360px) {
-  .boarding #studio-title { display:none; }
   #station #circuit-legend button { font-size:10px; padding-inline:5px; }
 }
 

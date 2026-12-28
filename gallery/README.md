@@ -1,20 +1,20 @@
-# Foldpark Studio gallery
+# Foldpark gallery
 
 [Open Foldpark](https://contessotolab.org/foldpark/) · [Back to the README](../)
 
 Select a screenshot to open its circuit or activity. For ride screenshots, use the steps below to recreate the selection or camera view.
 
-## Foldpark Explore
+## Compare and Challenge
 
 | [Myoglobin · Compare](https://contessotolab.org/foldpark/?pdb=1MBN&compare=10-131) | [Chromosome 1 in A549 · Compare](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&compare=12-4687) |
 | --- | --- |
-| [![Helices A and H bring valine 10 and methionine 131 close together](explore-myoglobin.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&compare=10-131) | [![Beads 12 and 4,687 in the chromosome 1 model, 233.75 Mb apart along the genome](explore-chromosome.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&compare=12-4687) |
+| [![Helices A and H bring valine 10 and methionine 131 close together](compare-myoglobin.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&compare=10-131) | [![Beads 12 and 4,687 in the chromosome 1 model, 233.75 Mb apart along the genome](compare-chromosome.webp)](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&compare=12-4687) |
 
 Myoglobin distances use the original Cα coordinates. In this chromosome model, 1× is the median distance between neighboring beads. The 1.51× measurement describes the separation of two beads in one conformation. It does not measure Hi-C contact frequency.
 
 | [Challenge · Desktop](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) | [Challenge · Phone](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) |
 | --- | --- |
-| [![Predict whether valine 1 or valine 114 is closer to histidine 24](explore-challenge.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) | [<img src="phone-challenge.webp" width="194" alt="The same unanswered question on a phone in portrait orientation">](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) |
+| [![Predict whether valine 1 or valine 114 is closer to histidine 24](challenge-myoglobin.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) | [<img src="phone-challenge.webp" width="194" alt="The same unanswered question on a phone in portrait orientation">](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) |
 
 Both links open the same question. Choose B or C to reveal the 3D structure. Use the arrow at the top left to return to Foldpark.
 

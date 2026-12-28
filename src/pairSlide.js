@@ -117,7 +117,6 @@ function makeSlide({m,title,origin,id,attribution,selection,solution,caption,dis
     if(line) text(line,x,y,26,muted,width,500);
   };
   ctx.font=display.replace('100px','52px');ctx.fillStyle=white;ctx.fillText('FOLDPARK',84,76);
-  text('EXPLORE',282,78,19,accent);
   ctx.textAlign='right';
   text(quiz ? (predict?'CHALLENGE   /   PREDICT':'CHALLENGE   /   REVEAL') : '1D ORDER   /   3D SHAPE',1836,77,22,muted);
   ctx.textAlign='left';

@@ -23,7 +23,7 @@ const chromosomes = [
   return {
     id, name: 'Chromosome ' + model.chromosome.replace(/^chr/, ''),
     detail: model.cellLine + (segment ? ' · 34–37 Mb' : ' · NDB'),
-    description: segment ? 'Explore a short stretch of chromosome 21 from 34 to 37 Mb in untreated HCT116 cells. Bintu et al. (2018).'
+    description: segment ? 'Follow a short stretch of chromosome 21 from 34 to 37 Mb in untreated HCT116 cells. Bintu et al. (2018).'
       : 'Follow the folded path of chromatin in a 3D model from ' + model.study + '. Each bead represents a stretch of DNA.'
   };
 });

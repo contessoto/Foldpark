@@ -1,4 +1,4 @@
-/* Explore shares the park's WebGL canvas. Keep the station's layout intact
+/* The comparison view shares the park's WebGL canvas. Keep the station's layout intact
    behind the modal so the original camera can be restored immediately. */
 body.pairing :is(#station,#top-hud,#status-msg,#bottom-scrubber,#contact-map,#controls-panel) { visibility:hidden !important; }
 #pair-view::backdrop { background:transparent; }
