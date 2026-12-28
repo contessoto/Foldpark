@@ -1,4 +1,4 @@
-// Adaptive performance & quality tier management for Foldpark Ultra.
+// Adaptive performance & quality tier management for Foldpark.
 // Automatically selects 'ultra' on capable desktop GPUs and 'balanced' on mobile,
 // while smoothly scaling down under sustained GPU load unless locked manually.
 
