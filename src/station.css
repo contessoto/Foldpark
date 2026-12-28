@@ -158,9 +158,8 @@ body:not(.boarding) .telemetry-strip .tele-value { font-family:var(--space); }
 }
 @media (max-width:620px) {
   body:not(.boarding) .brand-subtitle { display:none; }
-  body:not(.boarding) .brand-title { display:none; }
-  body:not(.boarding) .brand-pill>div::before {
-    content:attr(data-circuit); display:block; font:650 12px/1.15 var(--space);
+  body:not(.boarding) .brand-label::after {
+    content:attr(data-circuit); display:block; color:var(--text-muted); font:550 11px/1.15 var(--space);
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   }
   body:not(.boarding) #top-hud .telemetry-strip { width:100%; }
