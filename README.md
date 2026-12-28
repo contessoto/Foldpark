@@ -18,6 +18,18 @@ Foldpark turns a protein backbone or a 3D chromosome model into a roller coaster
 4. Drag the orange **Speed** slider at the bottom to slow down or speed up during the ride. Press **Space** to pause or resume, **R** to restart and **Esc** to return to the overview.
 5. Choose **Share** to get a link and QR code with your ride settings. For a poster that opens the home screen, download the general Foldpark QR code as [PNG](https://contessotolab.org/software/foldpark-qr.png) or [SVG](https://contessotolab.org/software/foldpark-qr.svg).
 
+## Foldpark Explore
+
+How can two residues 121 steps apart sit just 5.2 Å from each other? Select **Compare** beside **Track** and **Structure** to explore the original coordinates. Both activities are optional. You can still choose **Board ride** right away.
+
+| Compare · Myoglobin | Challenge · Predict the closer residue |
+| --- | --- |
+| [![Valine 10 and methionine 131 in myoglobin, with the distance between their alpha carbons](gallery/explore-myoglobin.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&compare=10-131) | [![A question about which valine lies closer to histidine 24 in 3D](gallery/explore-challenge.webp)](https://contessotolab.org/foldpark/?pdb=1MBN&challenge=24-1-114) |
+
+- **Compare** two positions by moving A or B on the sequence or tapping the model. Switch between **1D order** and **3D shape**, then start a ride at either point. Try [chromosome 1 in A549](https://contessotolab.org/foldpark/?chromosome=contessoto-a549-chr1&compare=12-4687) to compare genomic separation with distance in one 3D model.
+- **Challenge** asks which point is closer to A in 3D. Pick B or C to reveal the fold and the distances. **Share** gives you a link and QR code for the unanswered question. **Save PNG** exports the question or the revealed answer as a slide.
+- Select **← Back to Foldpark** at the top left (**← Foldpark** on small screens) or press **Esc** to return with the same structure loaded.
+
 ## On a phone
 
 On narrow screens, tap the speed value at the bottom right, drag the slider, then tap the check mark to return to the timeline. Drag over the scene to look around. On supported phones, tap **Motion look** to steer the camera by turning the phone. You can still drag with motion enabled.

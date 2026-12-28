@@ -1,5 +1,5 @@
 import { createIcons, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Camera, Dna, Focus, Gauge, LayoutGrid, Maximize,
-  Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, X } from 'lucide';
+  Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, Ruler, X } from 'lucide';
 import { cartTurntable } from './stationMotion.js';
 import { CARTS } from './rideVehicles.js';
 import { chromosomeModels, DEFAULT_NDB_MODEL } from './chromosomeLibrary.js';
@@ -32,7 +32,7 @@ const el = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
 export function createStation({ world, state, load, chooseLibrary, board, exit, settings, explorer, showStatus }) {
   createIcons({icons: { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Camera, Dna, Focus, Gauge, LayoutGrid, Maximize,
-    Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, X },
+    Minimize, Mountain, Mouse, Play, Share2, SlidersHorizontal, Spline, SwitchCamera, Volume2, VolumeX, Atom, Orbit, Rotate3d, Route, Ruler, X },
     attrs: { 'aria-hidden': 'true', 'stroke-width': 1.85 }});
   const dialog = el('choices');
   const grid = el('choice-grid');
@@ -70,6 +70,7 @@ export function createStation({ world, state, load, chooseLibrary, board, exit, 
     explorer.describe(item?.description || model?.description || structure.title || '');
     el('board-ride').disabled = false;
     el('start-tour').disabled = false;
+    el('view-compare').disabled = false;
   }
 
   function openPicker(carts) {

@@ -12,7 +12,7 @@ async function copyLink(selectOnFailure) {
   const url = link.value;
   try {
     await navigator.clipboard.writeText(url);
-    if (dialog.open && link.value === url) feedback.textContent = 'Ride link copied.';
+    if (dialog.open && link.value === url) feedback.textContent = 'Link copied.';
   } catch {
     if (!selectOnFailure || !dialog.open || link.value !== url) return;
     link.focus();
@@ -44,6 +44,14 @@ function makeQRImage(url) {
 }
 
 export function openRideShare(url, structureName, sourceCode, trackId) {
+  const address = new URL(url);
+  const local = ['localhost','127.0.0.1','[::1]'].includes(address.hostname);
+  const comparing = address.searchParams.has('compare') || address.searchParams.has('challenge');
+  const kind = !comparing ? 'ride' : address.searchParams.has('challenge') ? 'question' : 'comparison';
+  document.getElementById('share-title').textContent = local ? 'Local preview link' : 'Share this '+kind;
+  dialog.classList.toggle('local-preview', local);
+  link.setAttribute('aria-label',kind+' link');
+  qr.alt='Scan this QR code to open the '+kind;
   title.textContent = structureName;
   link.value = url;
   feedback.textContent = '';
@@ -51,6 +59,11 @@ export function openRideShare(url, structureName, sourceCode, trackId) {
   qr.removeAttribute('src');
   save.removeAttribute('href');
   qrError.hidden = true;
+  if(local) {
+    feedback.textContent = 'This preview opens on this computer while the local server is running.';
+    dialog.showModal();
+    return;
+  }
   try {
     const png = makeQRImage(url);
     qr.src = save.href = png;

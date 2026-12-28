@@ -1,0 +1,102 @@
+<header class="pair-bar">
+  <button type="button" id="pair-exit" title="Back to Foldpark (Esc)" aria-label="Back to Foldpark">
+    <i data-lucide="arrow-left"></i><span><span class="pair-back-prefix">Back to </span>Foldpark</span>
+  </button>
+  <div class="pair-pills" role="group" aria-label="Activity">
+    <button id="pair-mode" aria-pressed="true"><i data-lucide="ruler"></i>Compare</button>
+    <button id="pair-quiz" aria-pressed="false"><i data-lucide="circle-help"></i>Challenge</button>
+  </div>
+  <div class="pair-tools">
+    <button id="pair-save" title="Save a slide as PNG" aria-label="Save a slide as PNG"><i data-lucide="image-down"></i><span>Save PNG</span></button>
+    <button id="pair-share" title="Share link and QR code" aria-label="Share link and QR code" aria-haspopup="dialog"><i data-lucide="share-2"></i><span>Share</span></button>
+  </div>
+</header>
+<section class="pair-story">
+  <div class="pair-heading">
+    <div class="pair-origin">
+      <i></i><button id="pair-info" aria-label="Source and measurements" aria-haspopup="dialog"><span id="pair-origin"></span><i data-lucide="info"></i></button>
+    </div>
+    <h1 id="pair-title"></h1>
+  </div>
+  <div id="pair-measurements">
+    <div class="pair-stats" aria-live="polite" aria-atomic="true">
+      <div><span id="pair-along-label">Along the chain</span><strong id="pair-along"></strong></div>
+      <div><span>Distance in 3D</span><strong id="pair-dist"></strong></div>
+    </div>
+    <p id="pair-fact"></p>
+    <div class="pair-sites" role="group" aria-label="Choose a point to move">
+      <button id="pair-a" aria-pressed="true"><b>A</b><span><strong></strong><small></small></span><i data-lucide="move-horizontal"></i></button>
+      <button id="pair-b" aria-pressed="false"><b>B</b><span><strong></strong><small></small></span><i data-lucide="move-horizontal"></i></button>
+    </div>
+  </div>
+  <div id="pair-question" hidden>
+    <h2>Which point is closer to <strong id="pair-target"></strong> in 3D?</h2>
+    <div class="pair-answers" role="group" aria-label="Choose a prediction">
+      <button data-choice="b"><b>B</b><span><strong></strong><small></small></span><em></em></button>
+      <button data-choice="c"><b>C</b><span><strong></strong><small></small></span><em></em></button>
+    </div>
+    <p id="pair-feedback" role="status"></p>
+  </div>
+</section>
+<div id="pair-stage" tabindex="0" role="group" aria-label="3D structure. Use arrow keys to rotate, plus and minus to zoom, and Home to reset.">
+  <svg id="pair-lines" aria-hidden="true">
+    <path class="pair-shadow"></path><path class="pair-distance"></path>
+    <path class="pair-shadow"></path><path class="pair-distance"></path>
+    <g><path></path><circle r="7"></circle></g>
+    <g><path></path><circle r="7"></circle></g>
+    <g><path></path><circle r="7"></circle></g>
+  </svg>
+  <span class="pair-pin" aria-hidden="true"><b>A</b><strong></strong></span>
+  <span class="pair-pin" aria-hidden="true"><b>B</b><strong></strong></span>
+  <span class="pair-pin" aria-hidden="true"><b>C</b><strong></strong></span>
+  <div id="pair-layout-note" hidden>Sequence order only. Measurements use the 3D structure.</div>
+  <div id="pair-before" hidden>
+    <span id="pair-before-label"></span>
+    <p>Pick B or C to reveal the 3D shape.</p>
+  </div>
+</div>
+<nav class="pair-view-tools" aria-label="Model controls">
+  <div class="pair-pills" role="group" aria-label="Layout">
+    <button id="pair-flat" aria-pressed="false"><i data-lucide="align-horizontal-space-around"></i>1D order</button>
+    <button id="pair-shape" aria-pressed="true"><i data-lucide="box"></i>3D shape</button>
+  </div>
+  <button id="pair-zoom" aria-label="Focus on the selected points" title="Focus on the selected pair" aria-pressed="false"><i data-lucide="scan-search"></i><span>Focus</span></button>
+  <button id="pair-reset" title="Reset view" aria-label="Reset view"><i data-lucide="rotate-ccw"></i></button>
+</nav>
+<div class="pair-actions">
+  <button id="pair-ride"><i data-lucide="play"></i><span>Ride from A</span></button>
+  <button id="pair-next"><span>Next pair</span><i data-lucide="arrow-right"></i></button>
+</div>
+<footer id="pair-ruler">
+  <div class="pair-ruler-caption">
+    <strong id="pair-axis-name"></strong>
+    <span id="pair-hint"></span>
+    <span id="pair-range"></span>
+  </div>
+  <div class="pair-ruler-controls">
+    <button id="pair-less" aria-label="Previous position"><i data-lucide="chevron-left"></i></button>
+    <div class="pair-band">
+    <i class="pair-bridge"></i>
+    <span id="pair-mark-a">A</span><span id="pair-mark-b">B</span>
+    <input id="pair-slider" type="range" min="1" step="1" aria-label="Position of point A">
+    </div>
+    <button id="pair-more" aria-label="Next position"><i data-lucide="chevron-right"></i></button>
+  </div>
+</footer>
+<div id="pair-toast" role="status" hidden></div>
+
+<dialog id="pair-about" aria-labelledby="pair-about-title">
+  <div class="pair-about-title">
+    <h2 id="pair-about-title">Source &amp; measurements</h2>
+    <button id="pair-about-close" aria-label="Close explanation"><i data-lucide="x"></i></button>
+  </div>
+  <strong id="pair-dataset"></strong>
+  <p id="pair-credit"></p>
+  <p id="pair-caution" hidden></p>
+  <h3>Along the chain</h3>
+  <p id="pair-step-definition"></p>
+  <h3>Distance in 3D</h3>
+  <p id="pair-space-definition"></p>
+  <h3>Reading the model</h3>
+  <p>The colors follow chain order from teal to orange. The transition between layouts is illustrative. All distances use the original coordinates, independent of track smoothing and loop size.</p>
+</dialog>

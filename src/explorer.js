@@ -241,6 +241,7 @@ export function createExplorer(world, palette, rideFrom) {
   el('ride-here').onclick = () => { if (selected) rideFrom(selected.u); };
   return {
     clearSelection,
+    get selectedIndex() { return selected?.index; },
     get hasSelection() { return !!selected || !!lens.key; },
     dismiss() { if (selected) clearSelection(); else lens.reset(); },
     describe(text) { lens.updateCaption(text); },

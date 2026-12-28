@@ -1,6 +1,6 @@
 import { createRideDisplay } from './rideDisplay.js';
 import { createStation } from './boarding.js';
-import { createExplorer } from './explorer.js';
+import { createExplorer, positionOnRide } from './explorer.js';
 import { structureKey } from './structureKey.js';
 import { createGuidedRide } from './guidedRide.js';
 import { nextRideCamera } from './rideCamera.js';
@@ -172,7 +172,7 @@ function showStatus(msg, isError = false, autoHideMs = 4200) {
 
 function buildShareableURL() {
   const url = new URL(window.location.href);
-  for (const key of ['pdb', 'chromosome', 'encode', 'trajectory', 'tour', 'partner']) url.searchParams.delete(key);
+  for (const key of ['pdb', 'chromosome', 'encode', 'trajectory', 'tour', 'partner', 'compare', 'challenge']) url.searchParams.delete(key);
   if (guide.stopNumber) {
     url.searchParams.set('tour', guide.stopNumber);
     if (guide.onPartner) url.searchParams.set('partner', '1');
@@ -217,6 +217,8 @@ const browser = createChromosomeBrowser(loadPreset, loadEncodeModel, () => {
 });
 
 function beginLoad() {
+  comparison?.close();
+  if (latestLoad > 0 && firstComparison) clearComparisonURL();
   encodeController?.abort();
   encodeController = null;
   browser.cancelPending();
@@ -294,6 +296,15 @@ function acceptStructure(structure, sourceCode, title, preferredChain = null, en
     boardRide({ guided: true, stop: linkedStop, partner: params.get('partner') === '1' });
     if (params.has('cam')) setCameraMode(stationCamera);
   }
+  // Shared positions only belong to the originally requested model and chain.
+  if (latestLoad === 1 && firstComparison && sourceCode && world.boarding) {
+    if (!preferredChain || preferredChain === appState.chainId) {
+      openComparison(firstComparison);
+    } else {
+      clearComparisonURL();
+      queueMicrotask(() => showStatus('The linked chain is unavailable. Choose a chain to compare.', false, 6500));
+    }
+  }
   linkedStop = null;
 }
 
@@ -358,6 +369,8 @@ function rebuildCoaster(resetPosition = false) {
   explorer.setTrack(appState.track);
 
   const ch = appState.track.chain;
+  if (ridePair?.chain === ch) ridePair.update(appState.track);
+  else clearRidePair();
   contactMap.setChain(ch);
   ui.chainStats.textContent = `${ch.length} ${ch.isChromosome ? 'beads' : ch.isNucleic ? 'nt' : 'aa'} • ${Math.round(appState.track.totalLength)} m`;
 
@@ -1016,6 +1029,7 @@ function boardRide({ guided = false, start = 0, stop = 1, partner = false } = {}
 
 function exitRide() {
   if (world.boarding || world.renderer.xr.isPresenting) return;
+  clearRidePair();
   cameraNotice.classList.remove('visible');
   if (guide.active) guide.end();
   showSpeedControl(false);
@@ -1028,6 +1042,87 @@ function exitRide() {
   explorer.enter();
   rewindRide();
 }
+
+// The comparison view is only loaded on request. It borrows the current
+// renderer and pauses the station, including its idle rotation.
+let comparison, ridePair, opening = false;
+function clearRidePair() {
+  ridePair?.end();
+  ridePair=null;
+}
+const firstComparison = initialParams.has('challenge')
+  ? { challenge: true, value: initialParams.get('challenge') }
+  : initialParams.has('compare') ? { value: initialParams.get('compare') } : null;
+const compareButton = document.getElementById('view-compare');
+function clearComparisonURL() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('compare') && !url.searchParams.has('challenge')) return;
+  url.searchParams.delete('compare');
+  url.searchParams.delete('challenge');
+  history.replaceState(history.state, '', url);
+}
+async function openComparison(link = {}) {
+  const track = appState.track;
+  if (opening || comparison || !track || !world.boarding || document.getElementById('board-ride').disabled) return;
+  opening = true;
+  compareButton.setAttribute('aria-busy','true');
+  try {
+    const { openPairView, mountPairRide } = await import('./compare.js');
+    if (track !== appState.track || !world.boarding || document.getElementById('board-ride').disabled) return;
+    comparison = openPairView({
+      world, track, selected: explorer.selectedIndex, link, shareable: !!appState.sourceCode,
+      title: document.getElementById('circuit-title').textContent,
+      source: document.getElementById('circuit-source').textContent,
+      detail: document.getElementById('circuit-details').textContent,
+      id: appState.sourceCode,
+      note: chromosomeModels[appState.sourceCode]?.note || '',
+      attribution: appState.encodeRide ? appState.structure.title :
+        chromosomeModels[appState.sourceCode]?.study || '',
+      share(mode, sites) {
+        const url = new URL(buildShareableURL());
+        // Keep a class link short and independent of this device's render settings.
+        for (const key of [...url.searchParams.keys()]) {
+          if (!['chromosome','encode','trajectory','pdb','chain'].includes(key)) url.searchParams.delete(key);
+        }
+        url.hash = '';
+        url.searchParams.set(mode,sites.map(i=>i+1).join('-'));
+        const name = mode === 'challenge' ? 'Distance challenge' : 'Compare positions';
+        openRideShare(url.href, name + ' · ' + ui.proteinTitle.textContent,
+          appState.sourceCode, appState.encodeRide?.trajectory.id || appState.chainId);
+      },
+      ride(index,selection) {
+        boardRide({start:positionOnRide(track,index)});
+        if(world.boarding) return;
+        ridePair=mountPairRide(track,selection,{
+          jump(u) {
+            setPlaying(false);
+            resetCartSpeed();
+            seek(u);
+            display.wake();
+          },
+          compare() {
+            if (world.renderer.xr.isPresenting) return;
+            exitRide();
+            openComparison({value:selection.indices.map(i=>i+1).join('-'),active:selection.active});
+          }
+        });
+      },
+      closed() {
+        comparison = null;
+        clearComparisonURL();
+        if (document.activeElement === document.body) compareButton.focus({preventScroll:true});
+        world.frames.invalidate();
+      }
+    });
+  } catch (error) {
+    console.error(error);
+    showStatus('Could not open the comparison. Please try again.', true, 4000);
+  } finally {
+    opening = false;
+    compareButton.removeAttribute('aria-busy');
+  }
+}
+compareButton.addEventListener('click', () => openComparison());
 
 const explorer = createExplorer(world, colorMap, start => boardRide({ start }));
 const station = createStation({
@@ -1151,6 +1246,7 @@ let lastSpinFrame = 0;
 world.renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
+  if (comparison) { comparison.draw(now); return; }
   if (renderClip(now, dt)) {
     audio.update(0, 0, false, false);
     return;
